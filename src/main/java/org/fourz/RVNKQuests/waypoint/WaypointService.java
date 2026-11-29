@@ -57,6 +57,8 @@ public class WaypointService implements Listener {
     public static final long TRAIL_MILLIS = 5_000L;
     /** How far along the line toward the target the trail reaches, in blocks. */
     public static final int TRAIL_BLOCKS = 9;
+    /** A height difference of more than this many blocks adds the up/down tag to the bar (#2440). */
+    public static final int HEIGHT_TAG_MIN_GAP = 4;
     /** How often the tick may ask a quest to load an uncached state. */
     private static final long STATE_LOAD_RETRY_MILLIS = 3_000L;
 
@@ -140,7 +142,8 @@ public class WaypointService implements Listener {
 
     /**
      * Creates the player's tracker and loads their waypoint prefs asynchronously. Until the load
-     * lands, waypoints are on and nothing is tracked.
+     * lands, the tick shows nothing (#2440), so a player who turned waypoints off never sees a bar
+     * flash on at join.
      */
     void load(UUID playerId) {
         Tracker t = new Tracker();
@@ -181,17 +184,24 @@ public class WaypointService implements Listener {
     /**
      * Tracks a quest for a player, replacing any other, and saves it.
      *
+     * <p>Tracking the quest that is already tracked keeps the current target and its start
+     * distance, so the bar's progress does not drop to 0 (#2440). If the quest has moved to another
+     * objective, the next tick sees a new target and resets progress as usual.</p>
+     *
      * @param trail true to run the 5-second particle trail as well
      * @return false when the player has no tracker (not online)
      */
     public boolean track(Player player, String questId, boolean trail) {
         Tracker t = trackers.get(player.getUniqueId());
         if (t == null) return false;
-        retarget(t, player);
-        t.trackedQuestId = questId;
-        t.lastState = null;
+        boolean same = questId != null && questId.equals(t.trackedQuestId);
+        if (!same) {
+            retarget(t, player);
+            t.trackedQuestId = questId;
+            t.lastState = null;
+            persist(player.getUniqueId(), WaypointPrefs.KEY_TRACKED, questId);
+        }
         t.trailUntil = trail ? System.currentTimeMillis() + TRAIL_MILLIS : 0L;
-        persist(player.getUniqueId(), WaypointPrefs.KEY_TRACKED, questId);
         return true;
     }
 
@@ -248,7 +258,7 @@ public class WaypointService implements Listener {
             Player player = plugin.getServer().getPlayer(playerId);
             if (player == null) return;
             track(player, questId, false);
-            if (t.enabled) {
+            if (t.loaded && t.enabled) {
                 player.sendMessage("§7Tracking §e" + quest.getName() + "§7. §8/quest track off §7to stop.");
             }
         }
@@ -291,7 +301,7 @@ public class WaypointService implements Listener {
     }
 
     private void update(Player p, Tracker t, long now) {
-        if (!t.enabled || t.trackedQuestId == null) {
+        if (!t.loaded || !t.enabled || t.trackedQuestId == null) {
             hide(t, p);
             return;
         }
@@ -368,9 +378,10 @@ public class WaypointService implements Listener {
     private void showBar(Tracker t, Player p, Waypoint wp, boolean same, double dist, Location here) {
         int meters = same ? (int) Math.round(dist) : -1;
         int sector = same ? BearingArrow.sector(here.getYaw(), wp.x() - here.getX(), wp.z() - here.getZ()) : -2;
-        if (t.bar == null || meters != t.lastMeters || sector != t.lastSector) {
+        int height = same ? heightGap(wp.y() - here.getY()) : 0;
+        if (t.bar == null || meters != t.lastMeters || sector != t.lastSector || height != t.lastHeight) {
             String title = same
-                ? title(wp.label(), meters, BearingArrow.arrowFor(sector))
+                ? title(wp.label(), meters, BearingArrow.arrowFor(sector), tagForGap(height))
                 : crossWorldTitle(wp.label(), worldNames.displayName(wp.world()));
             if (t.bar == null) {
                 t.bar = plugin.getServer().createBossBar(title, BarColor.YELLOW, BarStyle.SOLID);
@@ -381,6 +392,7 @@ public class WaypointService implements Listener {
             }
             t.lastMeters = meters;
             t.lastSector = sector;
+            t.lastHeight = height;
         }
         double progress = same ? WaypointResolver.progress(dist, t.startDist) : 0.0;
         if (Math.abs(progress - t.lastProgress) > 0.002) {
@@ -392,6 +404,40 @@ public class WaypointService implements Listener {
     /** {@code "<label> - <N>m <arrow>"}. */
     public static String title(String label, int meters, String arrow) {
         return "§e" + label + " §7- §f" + meters + "m §e" + arrow;
+    }
+
+    /**
+     * {@code "<label> - <N>m <arrow> <tag>"} (#2440); an empty or null tag gives the
+     * {@link #title(String, int, String)} text.
+     */
+    public static String title(String label, int meters, String arrow, String heightTag) {
+        String base = title(label, meters, arrow);
+        return heightTag == null || heightTag.isEmpty() ? base : base + " §b" + heightTag;
+    }
+
+    /**
+     * The signed height gap the bar shows (#2440): the rounded absolute {@code dy}, positive when
+     * the target is above, negative when below, and 0 when it is within
+     * {@value #HEIGHT_TAG_MIN_GAP} blocks.
+     *
+     * @param dy target y minus player (feet) y
+     */
+    public static int heightGap(double dy) {
+        long gap = Math.round(Math.abs(dy));
+        if (gap <= HEIGHT_TAG_MIN_GAP) return 0;
+        int g = (int) Math.min(gap, Integer.MAX_VALUE);
+        return dy > 0 ? g : -g;
+    }
+
+    /** {@code ▲<gap>} above, {@code ▼<gap>} below, empty within {@value #HEIGHT_TAG_MIN_GAP} blocks. */
+    public static String heightTag(double dy) {
+        return tagForGap(heightGap(dy));
+    }
+
+    /** The tag for a signed gap from {@link #heightGap}. */
+    static String tagForGap(int signedGap) {
+        if (signedGap == 0) return "";
+        return signedGap > 0 ? "▲" + signedGap : "▼" + (-signedGap);
     }
 
     /** {@code "<label> - in <world display name>"}. */
@@ -428,6 +474,7 @@ public class WaypointService implements Listener {
         t.startDist = -1;
         t.lastMeters = Integer.MIN_VALUE;
         t.lastSector = Integer.MIN_VALUE;
+        t.lastHeight = Integer.MIN_VALUE;
     }
 
     /** Removes the bar and gives the compass back its normal target. */
@@ -445,6 +492,7 @@ public class WaypointService implements Listener {
         }
         t.lastMeters = Integer.MIN_VALUE;
         t.lastSector = Integer.MIN_VALUE;
+        t.lastHeight = Integer.MIN_VALUE;
         t.lastProgress = -1;
     }
 
@@ -505,6 +553,10 @@ public class WaypointService implements Listener {
                 + BearingArrow.arrow(here.getYaw(), wp.x() - here.getX(), wp.z() - here.getZ())
                 + " &7| start: &f" + (t.startDist < 0 ? "-" : Math.round(t.startDist) + "m")
                 + " &7| progress: &f" + Math.round(100 * WaypointResolver.progress(d, t.startDist)) + "%");
+            double dy = wp.y() - here.getY();
+            String tag = heightTag(dy);
+            out.add("&7Height: &fdy " + (dy >= 0 ? "+" : "") + Math.round(dy) + " &7| tag: &f"
+                + (tag.isEmpty() ? "none (within " + HEIGHT_TAG_MIN_GAP + ")" : tag));
         } else {
             out.add("&7Distance: &fother world &7(player in " + p.getWorld().getName() + ")");
         }
@@ -535,6 +587,7 @@ public class WaypointService implements Listener {
         BossBar bar;
         int lastMeters = Integer.MIN_VALUE;
         int lastSector = Integer.MIN_VALUE;
+        int lastHeight = Integer.MIN_VALUE;
         double lastProgress = -1;
         long trailUntil;
         boolean compassSet;

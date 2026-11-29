@@ -71,6 +71,18 @@ public interface INotificationService {
      */
     void notifyObjectiveComplete(Player player, String objectiveName);
 
+    /**
+     * Sends one actionbar line for a committed quest beat or its {@code on_advance} rewards (#2440).
+     * The implementation applies the player's {@code objective_complete} preference and the
+     * ACTION_BAR channel toggle. The default sends on the ACTION_BAR channel only.
+     *
+     * @param player  the player
+     * @param message the line, with section-sign colour codes
+     */
+    default void sendActionbarFeedback(Player player, String message) {
+        sendToChannel(player, org.fourz.RVNKQuests.notification.NotificationChannel.ACTION_BAR, message);
+    }
+
     // ==================== General Notifications ====================
 
     /**

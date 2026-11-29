@@ -162,8 +162,11 @@ public class QuestFireSubCommand extends BaseSubCommand {
             sendMessage(sender, "&7  on_advance &f" + quest.getOnAdvanceRewards(componentId).size()
                     + " reward(s) &7fire if this advance commits");
         }
+        // The actionbar reach line (#2440) rides the commit too, as on a real fire.
+        java.util.function.Consumer<java.util.UUID> commitHooks = org.fourz.RVNKQuests.quest.ComponentAdvance.both(
+                onAdvance, quest.objectiveReachHook(componentId, advance));
         final String gateReason = gate.reason();
-        quest.tryAdvanceStateForPlayer(target.getUniqueId(), advance, ctx, onAdvance)
+        quest.tryAdvanceStateForPlayer(target.getUniqueId(), advance, ctx, commitHooks)
             .whenComplete((committed, ex) -> Bukkit.getScheduler().runTask(plugin, () -> {
                 if (ex != null) {
                     sendErrorMessage(sender, "Advance failed: " + ex);

@@ -383,6 +383,16 @@ Full reference: [docs/quest-engine.md](docs/quest-engine.md) section 5 (`waypoin
   untrack on COMPLETED/ABANDONED/NOT_STARTED, re-resolve otherwise.
 - `DataDrivenQuest` parses waypoints once at construction (`getActiveWaypoints(state)`); waypoint
   problems join `getEngineKeyProblems()`, so `/quest validate` lists them.
+- **Height tag (1.1.87, #2440):** the same-world title adds `▲<gap>`/`▼<gap>` when the target's y
+  differs by more than 4 blocks (`WaypointService.heightTag(dy)`, `title(label, m, arrow, tag)`).
+  The bar re-renders when the tag changes. The distance stays straight-line.
+- `/quest track` on the quest already tracked keeps the start distance. Until the prefs load at
+  join, the tick shows nothing.
+- **Actionbar beat lines (1.1.87, #2440):** `quest/AdvanceActionbar`. `✓ Reached: <label>` rides
+  the commit hook in `ComponentAdvance` (`DataDrivenQuest.objectiveReachHook`); the `on_advance`
+  summary is sent after delivery. Two parts of one beat within 3 s are sent as one combined line,
+  so neither hides the other. Keys `notify.objective_reach` and `notify.advance_rewards`, default
+  true. The Worldforge quests set both false.
 
 ## Command Formatting Standards
 
