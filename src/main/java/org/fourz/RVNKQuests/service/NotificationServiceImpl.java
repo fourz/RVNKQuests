@@ -250,6 +250,21 @@ public class NotificationServiceImpl implements INotificationService {
         logger.debug("Sent objective complete notification to " + player.getName() + ": " + objectiveName);
     }
 
+    /**
+     * Beat and on_advance actionbar lines (#2440). Gated by the player's {@code objective_complete}
+     * preference (the nearest existing key) and the ACTION_BAR channel; no cooldown, because the
+     * caller already combines the two lines of one advance.
+     */
+    @Override
+    public void sendActionbarFeedback(Player player, String message) {
+        if (player == null || message == null) return;
+        if (!shouldNotifyPlayerViaPreferences(player.getUniqueId(), "objective_complete")) {
+            logger.debug("Actionbar feedback suppressed by preferences for " + player.getName());
+            return;
+        }
+        sendToChannel(player, NotificationChannel.ACTION_BAR, message);
+    }
+
     // ==================== General Notifications ====================
 
     @Override

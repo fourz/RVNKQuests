@@ -36,6 +36,7 @@ canonical shape.
 | `survey_trail.yml` | The Surveyor's Trail | Surveyor (Zeal 2013 dome) |
 | `survey_choice.yml` | Wanderer or Historian | Surveyor |
 | `survey_sanctum.yml` | The Sanctum Remembers | Surveyor |
+| `qa_undercroft.yml` | The Undercroft | — (**Dev QA only**, #2440: waypoint height tag and actionbar beat lines; do not deploy to Event or production) |
 
 ## Authoring keys added in 1.1.69
 
@@ -51,6 +52,10 @@ metadata:
   notify:
     broadcast: false
 ```
+
+Since 1.1.87 (#2440) two more keys control the actionbar beat lines: `objective_reach`
+(`✓ Reached: <label>`) and `advance_rewards` (the `on_advance` reward summary). Both default to
+`true`. The Worldforge quests set both to `false`.
 
 **`on_advance`** on any trigger or objective (#2267) gives rewards when that component's advance
 commits, once per player. Entries use the reward types of `rewards:` and run in `reward_id` order.

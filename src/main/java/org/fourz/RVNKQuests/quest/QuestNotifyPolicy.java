@@ -15,6 +15,8 @@ import java.util.Set;
  *     start_popup: true     # "Quest Started" title + chat line
  *     complete_popup: true  # "Quest Complete!" title + chat line
  *     broadcast: false      # "&lt;player&gt; has completed the quest &lt;name&gt;!" to the server
+ *     objective_reach: true # actionbar "✓ Reached: &lt;label&gt;" on a mid-quest beat (#2440)
+ *     advance_rewards: true # actionbar summary of delivered on_advance rewards (#2440)
  * </pre>
  *
  * <p><b>Defaults are today's behaviour.</b> A missing {@code notify} block, a missing key, or a
@@ -29,17 +31,26 @@ import java.util.Set;
  * @param startPopup    send the quest-start title and chat line
  * @param completePopup send the quest-complete title and chat line
  * @param broadcast     allow the server-wide completion broadcast for this quest
+ * @param objectiveReach send the actionbar line when a mid-quest beat commits (#2440)
+ * @param advanceRewards send the actionbar summary of delivered {@code on_advance} rewards (#2440)
  */
-public record QuestNotifyPolicy(boolean startPopup, boolean completePopup, boolean broadcast) {
+public record QuestNotifyPolicy(boolean startPopup, boolean completePopup, boolean broadcast,
+                                boolean objectiveReach, boolean advanceRewards) {
 
     /** The metadata key that holds the block. */
     public static final String METADATA_KEY = "notify";
 
     /** Keys the block understands. */
-    public static final Set<String> KEYS = Set.of("start_popup", "complete_popup", "broadcast");
+    public static final Set<String> KEYS = Set.of("start_popup", "complete_popup", "broadcast",
+            "objective_reach", "advance_rewards");
 
     /** Today's behaviour: everything on. */
-    public static final QuestNotifyPolicy DEFAULT = new QuestNotifyPolicy(true, true, true);
+    public static final QuestNotifyPolicy DEFAULT = new QuestNotifyPolicy(true, true, true, true, true);
+
+    /** The three pre-1.1.87 keys; the two actionbar keys (#2440) stay on. */
+    public QuestNotifyPolicy(boolean startPopup, boolean completePopup, boolean broadcast) {
+        this(startPopup, completePopup, broadcast, true, true);
+    }
 
     /**
      * Reads the policy from a quest's metadata map.
@@ -54,7 +65,9 @@ public record QuestNotifyPolicy(boolean startPopup, boolean completePopup, boole
         return new QuestNotifyPolicy(
                 flag(block.get("start_popup")),
                 flag(block.get("complete_popup")),
-                flag(block.get("broadcast")));
+                flag(block.get("broadcast")),
+                flag(block.get("objective_reach")),
+                flag(block.get("advance_rewards")));
     }
 
     /**
@@ -80,13 +93,13 @@ public record QuestNotifyPolicy(boolean startPopup, boolean completePopup, boole
         if (metadata == null || !metadata.containsKey(METADATA_KEY)) return out;
         Object raw = metadata.get(METADATA_KEY);
         if (!(raw instanceof Map<?, ?> block)) {
-            out.add("notify must be a map of start_popup/complete_popup/broadcast - ignored, all on");
+            out.add("notify must be a map of start_popup/complete_popup/broadcast/objective_reach/advance_rewards - ignored, all on");
             return out;
         }
         for (Map.Entry<?, ?> e : block.entrySet()) {
             String key = String.valueOf(e.getKey());
             if (!KEYS.contains(key)) {
-                out.add("notify." + key + " is not a known key (start_popup, complete_popup, broadcast)");
+                out.add("notify." + key + " is not a known key (start_popup, complete_popup, broadcast, objective_reach, advance_rewards)");
             } else if (parse(e.getValue()) == null) {
                 out.add("notify." + key + " '" + e.getValue() + "' is not true/false - using true");
             }

@@ -74,6 +74,32 @@ class QuestNotifyPolicyTest {
     }
 
     @Test
+    @DisplayName("objective_reach and advance_rewards (#2440): default true, parse false, independent")
+    void actionbarKeys() {
+        assertTrue(QuestNotifyPolicy.DEFAULT.objectiveReach());
+        assertTrue(QuestNotifyPolicy.DEFAULT.advanceRewards());
+        QuestNotifyPolicy old = QuestNotifyPolicy.fromMetadata(meta(Map.of("start_popup", false)));
+        assertTrue(old.objectiveReach(), "a block without the new keys keeps them on");
+        assertTrue(old.advanceRewards());
+        assertTrue(new QuestNotifyPolicy(false, false, false).objectiveReach(), "the 3-arg form keeps them on");
+
+        QuestNotifyPolicy reachOff = QuestNotifyPolicy.fromMetadata(meta(Map.of("objective_reach", false)));
+        assertFalse(reachOff.objectiveReach());
+        assertTrue(reachOff.advanceRewards());
+        assertTrue(reachOff.startPopup());
+
+        QuestNotifyPolicy rewardsOff = QuestNotifyPolicy.fromMetadata(meta(Map.of("advance_rewards", "false")));
+        assertTrue(rewardsOff.objectiveReach());
+        assertFalse(rewardsOff.advanceRewards());
+
+        assertEquals(new QuestNotifyPolicy(true, true, true, true, true),
+                QuestNotifyPolicy.fromMetadata(meta(Map.of("objective_reach", "maybe"))));
+        assertTrue(QuestNotifyPolicy.problems(meta(Map.of("objective_reach", false, "advance_rewards", true))).isEmpty(),
+                "both are known keys");
+        assertEquals(1, QuestNotifyPolicy.problems(meta(Map.of("advance_rewards", "maybe"))).size());
+    }
+
+    @Test
     @DisplayName("a value that is not a boolean keeps the default and is reported")
     void badValueKeepsDefault() {
         Map<String, Object> m = meta(Map.of("broadcast", "maybe", "popup", false));
