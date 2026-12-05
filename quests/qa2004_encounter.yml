@@ -1,0 +1,56 @@
+quest_id: qa2004_encounter
+name: QA Restart Encounter
+description: Dev QA only (#2004) - do not deploy to Event or production. Five zombies rise in the
+  open ground south of Ravenport. Leave them alive across a Dev restart, walk back in, and kill one
+  for credit.
+repeatable: true
+cooldown_minutes: 0
+metadata:
+  # Dev QA fixture for #2004 (quest mobs alive across a restart lose their metadata). No
+  # prerequisite, so no quest state is ever forced to reach the encounter. Re-run with /quest reset.
+  # Steps (run sheet item 2004):
+  #   1. Walk to 110 68 472 (world). The trigger starts the wave: 5 "QA Restart Zombie".
+  #   2. Leave them alive. Restart Dev.
+  #   3. Walk back in. '/quest mobs list' matches the count in the world
+  #      (execute if entity @e[type=zombie,name="QA Restart Zombie"]).
+  #   4. Kill one adopted zombie: it credits (GenericEncounterObjective credit line) and logs.
+  required_worlds:
+  - world
+  start_trigger: QA Restart Encounter
+  components:
+    arena_trigger:
+      type: LOCATION_PROXIMITY
+      world: world
+      x: 110.0
+      y: 68.0
+      z: 472.0
+      radius: 8.0
+      required_state: NOT_STARTED
+      advance_state: TRIGGER_FOUND
+      advance_message: "&7QA: five zombies rise. &fLeave them alive for the restart check."
+    wave_zombies:
+      objective_type: ENCOUNTER
+      entity_type: ZOMBIE
+      spawn_count: 5
+      required_kills: 5
+      custom_name: QA Restart Zombie
+      world: world
+      x: 110
+      y: 68
+      z: 472
+      trigger_radius: 25
+      spawn_radius: 6
+      prevent_infighting: true
+      block_portals: true
+      required_state: TRIGGER_FOUND
+      advance_state: COMPLETED
+  state_mapping:
+    NOT_STARTED:
+    - arena_trigger
+    TRIGGER_FOUND:
+    - wave_zombies
+rewards:
+  qa2004_xp:
+    type: EXPERIENCE
+    value: points
+    amount: 5

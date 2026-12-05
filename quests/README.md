@@ -37,6 +37,7 @@ canonical shape.
 | `survey_choice.yml` | Wanderer or Historian | Surveyor |
 | `survey_sanctum.yml` | The Sanctum Remembers | Surveyor |
 | `qa_undercroft.yml` | The Undercroft | — (**Dev QA only**, #2440: waypoint height tag and actionbar beat lines; do not deploy to Event or production) |
+| `qa2004_encounter.yml` | QA Restart Encounter | — (**Dev QA only**, #2004: five zombies at world 110 68 472, no prerequisite; leave them alive across a restart, then kill one for credit; do not deploy to Event or production) |
 
 ## Authoring keys added in 1.1.69
 
