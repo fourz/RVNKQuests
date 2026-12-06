@@ -1,0 +1,67 @@
+quest_id: wonderland_ch6
+name: The Jabberwock
+description: Back at the Ravenport bridge, something under the ice is awake. Take the book from the lectern and face the Jabberwock.
+repeatable: false
+cooldown_minutes: 0
+prerequisites:
+- wonderland_ch5
+metadata:
+  # Wonderland chain (#2549), chapter 6, the true ending (Derek's pick, relayed by the chat session
+  # 2026-12-05). It rides the #2546 sealed-boss setup: frozen_one breaks the ice, releases the boss
+  # (tag rvnk_no_lore) and re-seals it after the kill. This quest only tells the story on the same
+  # lectern and kill, and gives Warden Tolla's ledger. Keep both quests' coordinates in step.
+  required_worlds:
+  - world
+  start_trigger: The Jabberwock
+  chain: wonderland
+  chapter: 6
+  waypoints: auto
+  components:
+    trig_lectern:
+      type: LOCATION_PROXIMITY
+      world: world
+      x: 0.0
+      y: 64.0
+      z: 476.0
+      radius: 8.0
+      required_state: NOT_STARTED
+      advance_state: TRIGGER_FOUND
+      description: Go to the lectern on the bank by the ice
+      advance_message: "&bSomething under the ice is awake. &7The Customs ledger called it the Frozen One. In Wonderland they call it the Jabberwock."
+    take_book:
+      type: LECTERN_BOOK_REMOVED
+      world: world
+      lore_book_id: The Frozen One
+      required_state: TRIGGER_FOUND
+      advance_state: QUEST_ACTIVE
+      description: Take the book from the lectern
+      advance_message: "&7You took the book. You were told not to. It always ends this way."
+      on_advance:
+      - reward_id: a_beware
+        type: COMMAND
+        value: 'tellraw %player% {"text": "Beware the Jabberwock, my friend. The jaws that bite, the claws that catch.", "color": "aqua", "italic": true}'
+    kill_boss:
+      objective_type: KILL
+      entity_type: WITHER
+      custom_name: The Frozen One
+      required_kills: 1
+      quest_mob_only: false
+      required_state: QUEST_ACTIVE
+      advance_state: COMPLETED
+      description: Slay the Jabberwock
+      advance_message: "&fWarden Tolla stamped it. &7The dream is shaped. The watch stops, then runs forward."
+  state_mapping:
+    NOT_STARTED:
+    - trig_lectern
+    TRIGGER_FOUND:
+    - take_book
+    QUEST_ACTIVE:
+    - kill_boss
+rewards:
+  a_ledger:
+    type: COMMAND
+    value: 'lore item give "Ledger: Wonderland" %player%'
+  b_xp:
+    type: EXPERIENCE
+    value: points
+    amount: 150

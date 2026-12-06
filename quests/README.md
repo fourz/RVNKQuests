@@ -38,6 +38,8 @@ canonical shape.
 | `survey_sanctum.yml` | The Sanctum Remembers | Surveyor |
 | `qa_undercroft.yml` | The Undercroft | — (**Dev QA only**, #2440: waypoint height tag and actionbar beat lines; do not deploy to Event or production) |
 | `qa2004_encounter.yml` | QA Restart Encounter | — (**Dev QA only**, #2004: five zombies at world 110 68 472, no prerequisite; leave them alive across a restart, then kill one for credit; do not deploy to Event or production) |
+| `frozen_one.yml` | The Frozen One | — (Dev, #2546: the sealed-boss template; take the book at world 0 64 476 to free the wither, kill it to re-seal; repeatable) |
+| `wonderland_ch1..6.yml` | Wonderland (6 chapters) | chained by prerequisites (Dev, #2549): Ravenport bridge and well → The Rabbit Hole (wg_sky_b) → the tea party riddle (halloween_town, Invitation 259) → painting the roses (qa2236_ruins) → the Court of Hearts card guards (wonder2_ancient) → the Jabberwock on the #2546 lectern (Ledger: Wonderland). Needs the Dev-only stage builds |
 
 ## Authoring keys added in 1.1.69
 

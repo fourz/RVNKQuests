@@ -1,0 +1,57 @@
+quest_id: wonderland_ch2
+name: The Rabbit Hole
+description: An upside-down island with a spring and a burrow. The White Rabbit wants his watch back. The spring knows the long way down.
+repeatable: false
+cooldown_minutes: 0
+prerequisites:
+- wonderland_ch1
+metadata:
+  # Wonderland chain (#2549), chapter 2. Built from the live adventure passes 1-2 on Dev,
+  # 2026-12-05 (Shadowmelt narrating, Derek playing). Fragile Worlds frame: these worlds have no first
+  # day, so the watch runs backwards. Teleports use `world tp` (a console `tp` does not change worlds).
+  required_worlds:
+  - wg_sky_b
+  start_trigger: The Rabbit Hole
+  chain: wonderland
+  chapter: 2
+  waypoints: auto
+  components:
+    trig_island:
+      type: LOCATION_PROXIMITY
+      world: wg_sky_b
+      x: 16.0
+      y: 101.0
+      z: 48.0
+      radius: 10.0
+      required_state: NOT_STARTED
+      advance_state: TRIGGER_FOUND
+      description: Land on the Rabbit Hole island
+      advance_message: "&7An upside-down island, and a burrow by the spring. Someone very punctual lives here, and he is very late."
+    obj_edge:
+      objective_type: REACH
+      world: wg_sky_b
+      x: 16
+      y: 98
+      z: 37
+      radius: 3
+      required_state: TRIGGER_FOUND
+      advance_state: COMPLETED
+      description: Follow the spring to the edge
+      advance_message: "&7The sign said the tea party was the long way down. It meant it."
+      on_advance:
+      - reward_id: a_fall
+        type: COMMAND
+        value: world tp halloween_town %player% 16 89 29
+      - reward_id: b_soft
+        type: COMMAND
+        value: effect give %player% minecraft:slow_falling 5
+  state_mapping:
+    NOT_STARTED:
+    - trig_island
+    TRIGGER_FOUND:
+    - obj_edge
+rewards:
+  ch2_xp:
+    type: EXPERIENCE
+    value: points
+    amount: 20

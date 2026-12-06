@@ -1,0 +1,70 @@
+quest_id: wonderland_ch5
+name: The Court of Hearts
+description: By invitation only. The Knave checks your card, the bars lift, and the Card Guards close in. Then the dream lets you go home, to something under the ice.
+repeatable: false
+cooldown_minutes: 0
+prerequisites:
+- wonderland_ch4
+metadata:
+  # Wonderland chain (#2549), chapter 5. Built from the live adventure passes 1-2 on Dev,
+  # 2026-12-05 (Shadowmelt narrating, Derek playing). Fragile Worlds frame: these worlds have no first
+  # day, so the watch runs backwards. Teleports use `world tp` (a console `tp` does not change worlds).
+  required_worlds:
+  - wonder2_ancient
+  start_trigger: The Court of Hearts
+  chain: wonderland
+  chapter: 5
+  waypoints: auto
+  components:
+    trig_gate:
+      type: LOCATION_PROXIMITY
+      world: wonder2_ancient
+      x: 0.0
+      y: 93.0
+      z: 12.0
+      radius: 4.0
+      required_state: NOT_STARTED
+      advance_state: TRIGGER_FOUND
+      description: Present your invitation at the heart gate
+      advance_message: "&cThe Court of Hearts. &7You are on trial for being early. The card guards would like a word."
+      on_advance:
+      - reward_id: a_open
+        type: COMMAND
+        value: execute in minecraft:wonder2_ancient run fill -1 93 9 1 96 9 minecraft:air
+    obj_guards:
+      objective_type: ENCOUNTER
+      entity_type: SKELETON
+      spawn_count: 4
+      required_kills: 4
+      custom_name: Card Guard
+      world: wonder2_ancient
+      x: 0
+      y: 93
+      z: -1
+      trigger_radius: 12
+      spawn_radius: 3
+      prevent_infighting: true
+      block_portals: true
+      required_state: TRIGGER_FOUND
+      advance_state: COMPLETED
+      description: Defeat the Card Guards
+      advance_message: "&c\"Off with your head!\" &7(They are only cards. Shuffle them.)"
+  state_mapping:
+    NOT_STARTED:
+    - trig_gate
+    TRIGGER_FOUND:
+    - obj_guards
+rewards:
+  b_close:
+    type: COMMAND
+    value: execute in minecraft:wonder2_ancient run fill -1 93 9 1 96 9 minecraft:iron_bars
+  c_home:
+    type: COMMAND
+    value: world tp world %player% -15 64 482
+  d_xp:
+    type: EXPERIENCE
+    value: points
+    amount: 100
+  e_awake:
+    type: COMMAND
+    value: 'tellraw %player% {"text": "You are back on the Ravenport bridge, and something under the ice is awake.", "color": "gray", "italic": true}'
