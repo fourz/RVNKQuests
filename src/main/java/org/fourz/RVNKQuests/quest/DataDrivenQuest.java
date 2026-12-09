@@ -182,6 +182,104 @@ public class DataDrivenQuest extends AbstractQuest {
         };
     }
 
+    /**
+     * The actionbar reach line for a live component listener's advance to {@code target}, or null
+     * when none applies (#2440). See {@link #objectiveReachHook(String, QuestState)}.
+     */
+    public java.util.function.Consumer<UUID> objectiveReachHook(Listener component, QuestState target) {
+        return objectiveReachHook(componentFactory.componentIdOf(component), target);
+    }
+
+    /**
+     * The actionbar reach line, {@code ✓ Reached: <label>}, for each player whose advance on this
+     * component commits (#2440). Null when {@code notify.objective_reach} is false or the advance is
+     * not a reach beat ({@link #isReachBeat}). Runs per committed player (firer and party members),
+     * never for a refused advance.
+     */
+    public java.util.function.Consumer<UUID> objectiveReachHook(String componentId, QuestState target) {
+        if (!notifyPolicy.objectiveReach() || componentId == null) return null;
+        Map<String, Object> config = componentConfig(componentId);
+        if (config == null) return null;
+        org.fourz.RVNKQuests.waypoint.Waypoint wp = waypointOf(componentId);
+        if (!isReachBeat(config, wp != null, isStartComponent(componentId), target)) return null;
+        String label = reachLabel(componentId, config, wp);
+        String key = questId + "/" + componentId.toLowerCase(Locale.ROOT);
+        return member -> runOnMain(() -> {
+            AdvanceActionbar bar = plugin.getAdvanceActionbar();
+            if (bar != null) bar.reached(plugin.getServer().getPlayer(member), key, label);
+        });
+    }
+
+    /**
+     * Whether an advance to {@code target} by this component is a reach beat (#2440): a mid-quest
+     * beat that takes the player to a place.
+     *
+     * <ul>
+     *   <li>Not a start: the component is not active in NOT_STARTED. The {@code state_mapping}
+     *       bucket decides, as it does for the component's gate; the start popup covers a start.</li>
+     *   <li>Not the end: {@code target} is TRIGGER_FOUND, QUEST_ACTIVE or OBJECTIVE_FOUND. The
+     *       completion popup covers COMPLETED.</li>
+     *   <li>A place: the component has a waypoint, or is a {@code REACH} objective or a
+     *       {@code LOCATION_PROXIMITY} trigger.</li>
+     * </ul>
+     */
+    static boolean isReachBeat(Map<String, Object> config, boolean hasWaypoint, boolean startComponent,
+                               QuestState target) {
+        if (config == null || startComponent) return false;
+        if (target != QuestState.TRIGGER_FOUND && target != QuestState.QUEST_ACTIVE
+                && target != QuestState.OBJECTIVE_FOUND) {
+            return false;
+        }
+        return hasWaypoint
+                || "REACH".equalsIgnoreCase(QuestComponentFactory.getStringConfig(config, "objective_type", null))
+                || "LOCATION_PROXIMITY".equalsIgnoreCase(QuestComponentFactory.getStringConfig(config, "type", null));
+    }
+
+    /**
+     * True when the component is listed under NOT_STARTED in {@code state_mapping}, or, when it is
+     * not mapped at all, when its own {@code required_state} is NOT_STARTED (a trigger's default).
+     */
+    boolean isStartComponent(String componentId) {
+        Map<String, Object> metadata = definition.metadata();
+        boolean mapped = false;
+        if (metadata != null && metadata.get("state_mapping") instanceof Map<?, ?> mapping) {
+            for (Map.Entry<?, ?> e : mapping.entrySet()) {
+                if (!(e.getValue() instanceof List<?> ids)) continue;
+                for (Object id : ids) {
+                    if (!String.valueOf(id).equalsIgnoreCase(componentId)) continue;
+                    mapped = true;
+                    if ("NOT_STARTED".equalsIgnoreCase(String.valueOf(e.getKey()))) return true;
+                }
+            }
+        }
+        if (mapped) return false;
+        Map<String, Object> config = componentConfig(componentId);
+        if (config == null) return false;
+        String fallback = QuestComponentFactory.getStringConfig(config, "objective_type", null) != null
+                ? "QUEST_ACTIVE" : "NOT_STARTED";
+        return "NOT_STARTED".equalsIgnoreCase(
+                QuestComponentFactory.getStringConfig(config, "required_state", fallback).trim());
+    }
+
+    /** Waypoint label (when authored), else description, else a readable id (#2440). */
+    private static String reachLabel(String componentId, Map<String, Object> config,
+                                     org.fourz.RVNKQuests.waypoint.Waypoint wp) {
+        // A waypoint with no label of its own carries the description, then the raw id; skip the raw id.
+        String wpLabel = wp == null || wp.label().equalsIgnoreCase(componentId) ? null : wp.label();
+        return AdvanceActionbar.reachLabel(wpLabel,
+                QuestComponentFactory.getStringConfig(config, "description", null), componentId);
+    }
+
+    /** A component's waypoint by id, any case, or null. */
+    private org.fourz.RVNKQuests.waypoint.Waypoint waypointOf(String componentId) {
+        org.fourz.RVNKQuests.waypoint.Waypoint exact = waypoints.get(componentId);
+        if (exact != null) return exact;
+        for (Map.Entry<String, org.fourz.RVNKQuests.waypoint.Waypoint> e : waypoints.entrySet()) {
+            if (e.getKey().equalsIgnoreCase(componentId)) return e.getValue();
+        }
+        return null;
+    }
+
     /** A component's config block by id (case-insensitive, as fire does), or null. */
     @SuppressWarnings("unchecked")
     Map<String, Object> componentConfig(String componentId) {
@@ -227,6 +325,7 @@ public class DataDrivenQuest extends AbstractQuest {
                     .thenAccept(result -> {
                         logger.debug("on_advance " + questId + "/" + componentId + " for " + player.getName()
                             + ": " + result.successCount() + " delivered, " + result.failureCount() + " failed");
+                        announceRewards(componentId, playerUuid, result, toDeliver);
                         if (result.successCount() > 0) {
                             IJournalService journal = plugin.getJournalService();
                             if (journal != null && journal.isAvailable()) {
@@ -242,6 +341,41 @@ public class DataDrivenQuest extends AbstractQuest {
                         return null;
                     }));
             });
+    }
+
+    /**
+     * The actionbar summary of delivered {@code on_advance} rewards (#2440), unless
+     * {@code notify.advance_rewards} is false or nothing was delivered.
+     */
+    private void announceRewards(String componentId, UUID playerUuid, IRewardService.BatchRewardResult result,
+                                 List<RewardDTO> attempted) {
+        if (!notifyPolicy.advanceRewards()) return;
+        String summary = AdvanceActionbar.rewardSummary(deliveredRewards(result, attempted));
+        if (summary == null) return;
+        String key = questId + "/" + componentId.toLowerCase(Locale.ROOT);
+        runOnMain(() -> {
+            AdvanceActionbar bar = plugin.getAdvanceActionbar();
+            if (bar != null) bar.rewarded(plugin.getServer().getPlayer(playerUuid), key, summary);
+        });
+    }
+
+    /**
+     * The rewards a batch delivered: the successful results, or, when the result lists none but
+     * counts every attempt a success, the attempted list.
+     */
+    static List<RewardDTO> deliveredRewards(IRewardService.BatchRewardResult result, List<RewardDTO> attempted) {
+        if (result == null || result.successCount() <= 0) return List.of();
+        List<RewardDTO> ok = new ArrayList<>();
+        for (IRewardService.RewardDeliveryResult r : result.getSuccessfulResults()) ok.add(r.reward());
+        if (!ok.isEmpty()) return ok;
+        if (attempted != null && result.successCount() >= attempted.size()) return attempted;
+        // Counted but not listed: say something rather than nothing.
+        List<RewardDTO> unnamed = new ArrayList<>();
+        for (int i = 0; i < result.successCount(); i++) {
+            unnamed.add(new RewardDTO("delivered_" + i, org.fourz.RVNKQuests.data.dto.RewardType.CUSTOM,
+                    null, 1, null, null));
+        }
+        return unnamed;
     }
 
     /**

@@ -1,0 +1,56 @@
+quest_id: wonderland_ch4
+name: Painting the Roses Red
+description: The Queen's Garden. Somebody planted white roses. The Queen wants them red before she sees them.
+repeatable: false
+cooldown_minutes: 0
+prerequisites:
+- wonderland_ch3
+metadata:
+  # Wonderland chain (#2549), chapter 4. Built from the live adventure passes 1-2 on Dev,
+  # 2026-12-05 (Shadowmelt narrating, Derek playing). Fragile Worlds frame: these worlds have no first
+  # day, so the watch runs backwards. Teleports use `world tp` (a console `tp` does not change worlds).
+  required_worlds:
+  - qa2236_ruins
+  start_trigger: Painting the Roses Red
+  chain: wonderland
+  chapter: 4
+  waypoints: auto
+  components:
+    trig_garden:
+      type: LOCATION_PROXIMITY
+      world: qa2236_ruins
+      x: 10.0
+      y: 68.0
+      z: 30.0
+      radius: 6.0
+      required_state: NOT_STARTED
+      advance_state: TRIGGER_FOUND
+      description: Enter the Queen's Garden
+      advance_message: "&7Somebody planted white roses where the Queen ordered red. Somebody is about to lose their head. &fGrab the paint."
+    obj_roses:
+      objective_type: INTERACT
+      block_type: WHITE_TULIP
+      world: qa2236_ruins
+      x: 10
+      y: 68
+      z: 39
+      radius: 6
+      required_count: 3
+      required_state: TRIGGER_FOUND
+      advance_state: COMPLETED
+      description: Paint three white roses red
+      advance_message: "&7Done. Painted, more or less. The Court is expecting you, early, which is a crime."
+      on_advance:
+      - reward_id: a_court
+        type: COMMAND
+        value: world tp wonder2_ancient %player% 0 93 13
+  state_mapping:
+    NOT_STARTED:
+    - trig_garden
+    TRIGGER_FOUND:
+    - obj_roses
+rewards:
+  ch4_xp:
+    type: EXPERIENCE
+    value: points
+    amount: 30

@@ -1,0 +1,61 @@
+quest_id: wonderland_ch3
+name: No Room! No Room!
+description: The March Hare's tea party, four times too big. The clock stopped at six. The Hatter has a riddle.
+repeatable: false
+cooldown_minutes: 0
+prerequisites:
+- wonderland_ch2
+metadata:
+  # Wonderland chain (#2549), chapter 3. Built from the live adventure passes 1-2 on Dev,
+  # 2026-12-05 (Shadowmelt narrating, Derek playing). Fragile Worlds frame: these worlds have no first
+  # day, so the watch runs backwards. Teleports use `world tp` (a console `tp` does not change worlds).
+  required_worlds:
+  - halloween_town
+  start_trigger: No Room! No Room!
+  chain: wonderland
+  chapter: 3
+  waypoints: auto
+  components:
+    trig_party:
+      type: LOCATION_PROXIMITY
+      world: halloween_town
+      x: 16.0
+      y: 89.0
+      z: 29.0
+      radius: 6.0
+      required_state: NOT_STARTED
+      advance_state: TRIGGER_FOUND
+      description: Arrive at the tea party
+      advance_message: "&dNO ROOM! NO ROOM! &7(There are six empty chairs.) The clock stopped at six, so it is always teatime."
+    obj_desk:
+      objective_type: INTERACT
+      block_type: LECTERN
+      world: halloween_town
+      x: 19
+      y: 89
+      z: 23
+      radius: 2
+      required_state: TRIGGER_FOUND
+      advance_state: COMPLETED
+      description: Answer the Hatter's riddle at the writing desk
+      advance_message: "&7Why is a raven like a writing desk? The Hatter doesn't know either. He just likes to watch people try. Take your invitation."
+      on_advance:
+      - reward_id: a_invite
+        type: COMMAND
+        value: lore item give "Invitation to the Court" %player%
+      - reward_id: b_garden
+        type: COMMAND
+        value: world tp qa2236_ruins %player% 10 68 30
+      - reward_id: c_heart
+        type: COMMAND
+        value: 'tellraw %player% {"text": "The invitation is sealed with a heart. Follow it to the Queen''s garden.", "color": "gray", "italic": true}'
+  state_mapping:
+    NOT_STARTED:
+    - trig_party
+    TRIGGER_FOUND:
+    - obj_desk
+rewards:
+  ch3_xp:
+    type: EXPERIENCE
+    value: points
+    amount: 30

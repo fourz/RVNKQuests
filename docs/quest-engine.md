@@ -112,9 +112,10 @@ The `metadata` column drives everything. The two required keys are `state_mappin
 
 Components with `"type"` are triggers. Components with `"objective_type"` are objectives.
 
-### notify block (1.1.69, #2266)
+### notify block (1.1.69, #2266; actionbar keys 1.1.87, #2440)
 
-Optional per-quest control of the start/complete popups and the server-wide completion broadcast.
+Optional per-quest control of the start/complete popups, the server-wide completion broadcast and
+the actionbar beat lines.
 
 ```yaml
 metadata:
@@ -122,6 +123,8 @@ metadata:
     start_popup: true      # "Quest Started" title + chat line
     complete_popup: true   # "Quest Complete!" title + chat line
     broadcast: false       # "<player> has completed the quest <name>!" to the whole server
+    objective_reach: true  # actionbar "✓ Reached: <label>" on a mid-quest beat
+    advance_rewards: true  # actionbar summary of delivered on_advance rewards
 ```
 
 | Key | Default | Effect when `false` |
@@ -129,6 +132,27 @@ metadata:
 | `start_popup` | `true` | No start title/chat line (from `start()` and from a `WORLD_EVENT` opening beat) |
 | `complete_popup` | `true` | No completion title/chat line |
 | `broadcast` | `true` | No server-wide completion line for this quest |
+| `objective_reach` | `true` | No `✓ Reached: <label>` actionbar line |
+| `advance_rewards` | `true` | No actionbar summary of `on_advance` rewards (the rewards are still given) |
+
+**Actionbar beat lines (1.1.87, #2440).**
+
+- **Reach line:** `✓ Reached: <label>`. It goes out when a component's advance commits and the
+  advance is a reach beat: the component is not in the `NOT_STARTED` bucket (the start popup
+  covers a start), the target is not `COMPLETED` (the completion popup covers it), and the
+  component is a place: it has a waypoint, or it is a `REACH` objective or a `LOCATION_PROXIMITY`
+  trigger. The label is the waypoint `label`, else the component `description`, else the
+  component id made readable (`obj_well_head` becomes `Well head`).
+- **Reward line:** a short summary of the `on_advance` rewards that were delivered, for example
+  `+10 XP, 1 hook`. `EXPERIENCE` is `+N XP`, `CURRENCY` is `+N coins`, a reward with a
+  `description` is `N <description>`, an `ITEM` is `N <item>`. Others are counted (`+1 reward`).
+  When none can be described, the line is `Reward received`. A failed delivery sends nothing.
+- **Both on one advance:** the reward line arrives a few ticks after the reach line. It is sent as
+  one combined line, `✓ Reached: The boss chamber · +10 XP`, so the second line never hides the
+  first. Parts of one beat combine for 3 seconds.
+- Only a committed advance speaks; a refused one sends nothing. Each party member whose advance
+  commits gets their own line. `/quest debug fire` sends the reach line too.
+- The player's `objective_complete` preference and the `ACTION_BAR` channel toggle still apply.
 
 - **Defaults are the old behaviour.** No block, a missing key, or a value that is not `true`/`false`
   reads as `true`. `/quest validate` and the load log name a bad key or value.
@@ -485,14 +509,19 @@ metadata:
 
 | Style | Same world | Other world |
 |---|---|---|
-| `bossbar` | `<label> - <N>m <arrow>`; progress `1 - min(1, dist / startDist)` | `<label> - in <world display name>` |
+| `bossbar` | `<label> - <N>m <arrow> [<height tag>]`; progress `1 - min(1, dist / startDist)` | `<label> - in <world display name>` |
 | `compass` | Holding a compass (either hand): the compass points at the target and the bar hides. Not holding one: the bar | The bar |
 | `particles` | The bar. The author marks the trail as the aid: `/quest track <id> --trail` | The bar |
 
 - **Arrow:** one of `↑ ↗ → ↘ ↓ ↙ ← ↖` (8 sectors of 45 degrees, ahead = `↑`), from the player's yaw
   to the target. `↕` when the target is within one block horizontally (straight above or below).
+- **Height tag (1.1.87, #2440):** when the target's y differs from the player's (feet) y by more
+  than 4 blocks, the title adds `▲<gap>` (target above) or `▼<gap>` (target below) after the arrow,
+  in aqua. The gap is the rounded absolute difference, so the tag starts at 5. Within 4 blocks there
+  is no tag. Example: `The boss chamber - 31m ↗ ▼120`. The distance stays the straight-line one.
 - **startDist** is captured on the first update in the target's world after tracking starts or the
-  target changes.
+  target changes. `/quest track` on the quest already tracked keeps it, so progress does not drop
+  to 0 (#2440). When the quest has moved to another objective, the new target resets it.
 - **World display name:** from RVNKWorlds (`display_names` in its worlds.yml) through the RVNKCore
   `IRVNKWorldsApiService`, cached and refreshed at most once a minute on a miss. Without RVNKWorlds,
   the world name.
@@ -514,8 +543,9 @@ every bar and keeps the tracked quest.
 
 **Runtime.** One repeating task every 10 ticks, online tracked players only. It reads memory only:
 the tracker, the quest's waypoint sets (computed once at quest load), and the quest's per-player
-state cache. Prefs and the tracked quest load asynchronously on join. The bar title is rebuilt only
-when the whole metres or the arrow change. The bar is removed on complete, abandon, reset, a state
+state cache. Prefs and the tracked quest load asynchronously on join. Until they load, the bar
+shows nothing (#2440), so a player with waypoints off never sees a bar at join. The bar title is
+rebuilt only when the whole metres, the arrow or the height tag change. The bar is removed on complete, abandon, reset, a state
 without a waypoint, `/quest track off`, `prefs waypoints off`, quit and plugin disable.
 
 **Storage and validation.** The block is part of the component config in
@@ -1152,7 +1182,7 @@ This calls `QuestManager.cleanupQuests()` then `QuestManager.initializeQuests()`
 | `/quest debug fire <quest> <component> <player>` | `rvnkquests.admin` | Run one component's advance (and its `on_advance`). Dev/test: any target. Other tiers: only a target with `rvnkcore.qa.subject`. Unknown tier: refused. One INFO audit line per attempt (1.1.69, #2265) |
 | `/quest reward list <quest_id>` | `rvnkquests.admin.edit` | List rewards; `[once: server]` tags and fired records |
 | `/quest reward reset-once <quest_id> [reward_id]` | `rvnkquests.admin.edit` | Clear fired `once: server` records so they fire again (1.1.69, #2268) |
-| `/quest debug waypoint <player>` | `rvnkquests.admin` | Tracked quest, waypoints on/off, state, active set, resolved target, world, distance, arrow, progress and style. Read-only (1.1.70, #2264) |
+| `/quest debug waypoint <player>` | `rvnkquests.admin` | Tracked quest, waypoints on/off, state, active set, resolved target, world, distance, arrow, progress, height difference (`dy`) with its tag (1.1.87, #2440) and style. Read-only (1.1.70, #2264) |
 | `/quest track <quest_id\|off> [--trail] <player>` | `rvnkquests.admin` (for another player) | Track or untrack a started quest's waypoint for a player (1.1.70, #2264) |
 
 All commands support console execution — no player required. Exception: `/quest prefs` reads the

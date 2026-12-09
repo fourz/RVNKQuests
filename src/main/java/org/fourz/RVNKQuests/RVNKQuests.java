@@ -106,6 +106,9 @@ public class RVNKQuests extends JavaPlugin {
     /** Objective waypoints (#2264): tracked quest, bossbar, compass, trail. */
     private org.fourz.RVNKQuests.waypoint.WaypointService waypointService;
 
+    /** Actionbar lines for a committed beat and its on_advance rewards (#2440). */
+    private org.fourz.RVNKQuests.quest.AdvanceActionbar advanceActionbar;
+
     /** Opaque PlaceholderAPI expansion handle; typed Object so this class never links PAPI (#2214). */
     private Object placeholderExpansion;
 
@@ -236,6 +239,10 @@ public class RVNKQuests extends JavaPlugin {
 
             // %rvnkquests_*% placeholders (#2214) - only when PlaceholderAPI is enabled
             initPlaceholders();
+
+            // Actionbar feedback for beats and on_advance rewards (#2440); prefs apply in the sender
+            advanceActionbar = new org.fourz.RVNKQuests.quest.AdvanceActionbar(this::sendActionbarFeedback,
+                System::currentTimeMillis);
 
             // Objective waypoints (#2264) - after quests load, so the tick finds them
             waypointService = org.fourz.RVNKQuests.waypoint.WaypointService.create(this);
@@ -532,6 +539,26 @@ public class RVNKQuests extends JavaPlugin {
      */
     public IPreferenceRepository getPreferenceRepository() {
         return preferenceRepository;
+    }
+
+    /**
+     * Actionbar feedback for committed beats and on_advance rewards (#2440). Null before enable
+     * finishes and in unit tests.
+     */
+    public org.fourz.RVNKQuests.quest.AdvanceActionbar getAdvanceActionbar() {
+        return advanceActionbar;
+    }
+
+    /** One actionbar line, through the notification service so the player's prefs apply. */
+    @SuppressWarnings("deprecation")
+    private void sendActionbarFeedback(org.bukkit.entity.Player player, String text) {
+        INotificationService notif = getNotificationService();
+        if (notif != null) {
+            notif.sendActionbarFeedback(player, text);
+        } else {
+            player.spigot().sendMessage(net.md_5.bungee.api.ChatMessageType.ACTION_BAR,
+                net.md_5.bungee.api.chat.TextComponent.fromLegacyText(text));
+        }
     }
 
     /**

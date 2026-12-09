@@ -1,0 +1,103 @@
+quest_id: qa_undercroft
+name: The Undercroft
+description: Dev QA only (#2440) - do not deploy to Event or production. Walk from the
+  wasteland_qi spawn to the undercroft well, climb down to the boss chamber and defeat The
+  Cinder Lord. Tests the waypoint height tag and the actionbar beat lines.
+repeatable: false
+cooldown_minutes: 0
+metadata:
+  # Dev QA quest for #2440, world wasteland_qi only. Every step has an explicit bossbar
+  # waypoint, so 'waypoints: auto' is not needed. Re-run with /quest reset. What each step shows:
+  #   trig_spawn     start - "Quest Started" popup; tracking starts (bossbar to the well)
+  #   obj_well_head  bar "The undercroft well - Nm <arrow>", then "✓ Reached: The undercroft well"
+  #   obj_boss_room  bar "The boss chamber - Nm <arrow> ▼<gap>" (120 blocks down at the well),
+  #                  then "✓ Reached: The boss chamber" (combined with the on_advance XP line)
+  #   kill_cinder    bar stays on the chamber; the kill completes the quest
+  # The Cinder Lord is not spawned by this quest (quest_mob_only: false). Summon it in the
+  # chamber with a custom name, for example:
+  #   execute in minecraft:wasteland_qi run summon minecraft:wither_skeleton -12 -52 -12 {CustomName:"The Cinder Lord"}
+  required_worlds:
+  - wasteland_qi
+  components:
+    trig_spawn:
+      type: LOCATION_PROXIMITY
+      world: wasteland_qi
+      x: 6
+      y: 85
+      z: 0
+      radius: 8
+      required_state: NOT_STARTED
+      advance_state: TRIGGER_FOUND
+      description: Stand near the wasteland_qi spawn
+      waypoint:
+        world: wasteland_qi
+        x: 6
+        y: 85
+        z: 0
+        label: The wasteland spawn
+    obj_well_head:
+      objective_type: REACH
+      world: wasteland_qi
+      x: 0
+      y: 68
+      z: 22
+      radius: 4
+      required_state: TRIGGER_FOUND
+      advance_state: QUEST_ACTIVE
+      description: Find the undercroft well
+      waypoint:
+        world: wasteland_qi
+        x: 0
+        y: 68
+        z: 22
+        label: The undercroft well
+    obj_boss_room:
+      objective_type: REACH
+      world: wasteland_qi
+      x: -12
+      y: -52
+      z: -12
+      radius: 6
+      required_state: QUEST_ACTIVE
+      advance_state: OBJECTIVE_FOUND
+      description: Climb down to the boss chamber
+      waypoint:
+        world: wasteland_qi
+        x: -12
+        y: -52
+        z: -12
+        label: The boss chamber
+      on_advance:
+      - reward_id: a_xp
+        type: EXPERIENCE
+        value: points
+        amount: 10
+    kill_cinder:
+      objective_type: KILL
+      entity_type: WITHER_SKELETON
+      custom_name: The Cinder Lord
+      required_kills: 1
+      quest_mob_only: false
+      required_state: OBJECTIVE_FOUND
+      advance_state: COMPLETED
+      description: Defeat The Cinder Lord
+      waypoint:
+        world: wasteland_qi
+        x: -12
+        y: -52
+        z: -12
+        label: The Cinder Lord
+  state_mapping:
+    NOT_STARTED:
+    - trig_spawn
+    TRIGGER_FOUND:
+    - obj_well_head
+    QUEST_ACTIVE:
+    - obj_boss_room
+    OBJECTIVE_FOUND:
+    - kill_cinder
+rewards:
+  undercroft_xp:
+    type: EXPERIENCE
+    value: points
+    amount: 25

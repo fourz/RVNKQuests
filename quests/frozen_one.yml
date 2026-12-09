@@ -1,0 +1,83 @@
+quest_id: frozen_one
+name: The Frozen One
+description: Dev (#2546). A wither sleeps sealed in ice on the river by the Ravenport bridge. Take
+  the book from the lectern on the bank and the seal breaks. The sealed-boss template.
+repeatable: true
+cooldown_minutes: 1
+metadata:
+  # Sealed-boss template (#2546, Derek on Dev 2026-12-05): a boss frozen in an ice shell, released
+  # when a player takes a named book from a lectern. To use it elsewhere, change the world, the
+  # shell box, the boss spot and the lectern spot in the commands below (all in this file).
+  #   Shell:   packed ice, hollow, x -7..-3, y 63..68, z 474..478 (over the river, world)
+  #   Boss:    wither "The Frozen One", tag sb_frozen, -5 64 476; NoAI + Invulnerable while sealed
+  #   Template lectern: 0 50 476, buried in the bank; holds the master copy of the book (a reward
+  #            value is too short for the whole book, so the restock copies it from here)
+  #   Lectern: 0 64 476 on the east bank, facing the ice, RVNKLore book "The Frozen One" (Dev lore item 253,
+  #            written by the QA session); matched by lore_book_id, restocked with the item's PDC tag
+  # Setup (once, and again after every fight through the completion rewards): the shell, the boss,
+  # the lectern with its book. The world needs gamerule mob_griefing false (wither skulls would
+  # break Ravenport); the reveal sets it again.
+  required_worlds:
+  - world
+  start_trigger: The Frozen One
+  components:
+    take_book:
+      type: LECTERN_BOOK_REMOVED
+      world: world
+      lore_book_id: The Frozen One
+      required_state: NOT_STARTED
+      advance_state: TRIGGER_FOUND
+      advance_message: "&bThe ice cracks. &fThree heads turn toward you. The Frozen One is awake."
+      on_advance:
+      - reward_id: a_griefing
+        type: COMMAND
+        value: execute in minecraft:overworld run gamerule mob_griefing false
+      - reward_id: b_ice
+        type: COMMAND
+        value: execute in minecraft:overworld run fill -7 63 474 -3 68 478 minecraft:air replace minecraft:packed_ice
+      - reward_id: c_snow
+        type: COMMAND
+        value: execute in minecraft:overworld run particle minecraft:snowflake -5 66 476 2 3 2 0.05 400 force
+      - reward_id: d_crack
+        type: COMMAND
+        value: execute in minecraft:overworld positioned -5 66 476 run playsound minecraft:block.glass.break master @a[distance=..48] ~ ~ ~ 2 0.5
+      - reward_id: e_roar
+        type: COMMAND
+        value: execute in minecraft:overworld positioned -5 66 476 run playsound minecraft:entity.wither.spawn hostile @a[distance=..64] ~ ~ ~ 1 0.8
+      - reward_id: f_release
+        type: COMMAND
+        value: execute in minecraft:overworld run data merge entity @e[type=minecraft:wither,tag=sb_frozen,limit=1] {NoAI:0b,Invulnerable:0b,Silent:0b}
+    kill_boss:
+      objective_type: KILL
+      entity_type: WITHER
+      custom_name: The Frozen One
+      required_kills: 1
+      quest_mob_only: false
+      required_state: TRIGGER_FOUND
+      advance_state: COMPLETED
+      advance_message: "&fThe Frozen One falls. &7The river runs quiet again, for now."
+  state_mapping:
+    NOT_STARTED:
+    - take_book
+    TRIGGER_FOUND:
+    - kill_boss
+rewards:
+  a_xp:
+    type: EXPERIENCE
+    value: points
+    amount: 200
+  b_reseal_ice:
+    type: COMMAND
+    value: execute in minecraft:overworld run fill -7 63 474 -3 68 478 minecraft:packed_ice hollow
+  c_reseal_boss:
+    type: COMMAND
+    value: 'execute in minecraft:overworld run summon minecraft:wither -5 64 476 {NoAI:1b,Invulnerable:1b,PersistenceRequired:1b,Silent:1b,CustomName:"The Frozen One",Tags:["sb_frozen","rvnk_no_lore"]}'
+  d_reset_lectern:
+    type: COMMAND
+    value: execute in minecraft:overworld run setblock 0 64 476 minecraft:lectern[facing=west,has_book=true] replace
+  e_restock_book:
+    type: COMMAND
+    value: execute in minecraft:overworld run data modify block 0 64 476 Book set from block 0 50 476 Book
+  f_reseal_note:
+    type: COMMAND
+    value: 'execute in minecraft:overworld positioned -5 66 476 run tellraw @a[distance=..64] {"text":"Frost creeps back over the river. The book is on its lectern again, and the seal holds.","color":"aqua","italic":true}'

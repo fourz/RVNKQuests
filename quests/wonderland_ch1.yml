@@ -1,0 +1,62 @@
+quest_id: wonderland_ch1
+name: Something Fell Upward
+description: A pocket watch falls UP out of the river at the Ravenport bridge, ticking backwards. Follow it down the well.
+repeatable: false
+cooldown_minutes: 0
+metadata:
+  # Wonderland chain (#2549), chapter 1. Built from the live adventure passes 1-2 on Dev,
+  # 2026-12-05 (Shadowmelt narrating, Derek playing). Fragile Worlds frame: these worlds have no first
+  # day, so the watch runs backwards. Teleports use `world tp` (a console `tp` does not change worlds).
+  required_worlds:
+  - world
+  start_trigger: Something Fell Upward
+  chain: wonderland
+  chapter: 1
+  waypoints: auto
+  components:
+    trig_bridge:
+      type: LOCATION_PROXIMITY
+      world: world
+      x: -6.0
+      y: 67.0
+      z: 490.0
+      radius: 6.0
+      required_state: NOT_STARTED
+      advance_state: TRIGGER_FOUND
+      description: Stand on the Ravenport bridge
+      advance_message: "&7A pocket watch fell out of the river. &fUp.&7 It ticks backwards. These are the fragile worlds: nothing here has had its first day, not even the clocks."
+      on_advance:
+      - reward_id: a_watch
+        type: COMMAND
+        value: 'give %player% minecraft:clock[minecraft:custom_name="Backwards Watch",minecraft:enchantment_glint_override=true,minecraft:lore=["It ticks the wrong way.","Nothing here has had its first day."]]'
+      - reward_id: b_spark
+        type: COMMAND
+        value: execute at %player% run particle minecraft:reverse_portal ~ ~1 ~ 0.5 1 0.5 0.05 80
+    obj_well:
+      objective_type: REACH
+      world: world
+      x: -15
+      y: 63
+      z: 484
+      radius: 2
+      required_state: TRIGGER_FOUND
+      advance_state: COMPLETED
+      description: Fall down the mossy well by the bridge
+      advance_message: "&7The sign says DO NOT FALL IN. The watch signed it. Of course you fell in."
+      on_advance:
+      - reward_id: a_down
+        type: COMMAND
+        value: world tp wg_sky_b %player% 16 101 48
+      - reward_id: b_up
+        type: COMMAND
+        value: 'tellraw %player% {"text": "You fall down, and then you fall up.", "color": "gray", "italic": true}'
+  state_mapping:
+    NOT_STARTED:
+    - trig_bridge
+    TRIGGER_FOUND:
+    - obj_well
+rewards:
+  ch1_xp:
+    type: EXPERIENCE
+    value: points
+    amount: 20
