@@ -73,6 +73,12 @@ public class WaypointService implements Listener {
     /** Online players only. Created on join, removed on quit. */
     private final Map<UUID, Tracker> trackers = new ConcurrentHashMap<>();
 
+    /**
+     * Guide bars (#2591) by player. Not on the tracker, so a tester who relogs mid-walk keeps the step.
+     * Memory only: a restart ends every guide.
+     */
+    private final Map<UUID, Guide> guides = new ConcurrentHashMap<>();
+
     private BukkitTask task;
     private Particle.DustOptions trailDust;
 
@@ -125,6 +131,7 @@ public class WaypointService implements Listener {
         }
         for (Map.Entry<UUID, Tracker> e : trackers.entrySet()) {
             hide(e.getValue(), plugin.getServer().getPlayer(e.getKey()));
+            hideGuideBar(e.getValue());
         }
         trackers.clear();
     }
@@ -137,7 +144,10 @@ public class WaypointService implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
         Tracker t = trackers.remove(event.getPlayer().getUniqueId());
-        if (t != null) hide(t, event.getPlayer());
+        if (t != null) {
+            hide(t, event.getPlayer());
+            hideGuideBar(t);
+        }
     }
 
     /**
@@ -158,6 +168,10 @@ public class WaypointService implements Listener {
                 logger.warning("Waypoint prefs not loaded for " + playerId + " - defaults used: " + ex.getMessage());
             } else {
                 t.enabled = WaypointPrefs.enabledFrom(stored);
+                for (GuideMode m : GuideMode.values()) {
+                    String v = stored == null ? null : stored.get(m.prefKey());
+                    if (v != null && v.trim().equalsIgnoreCase("false")) t.guideOff.add(m);
+                }
                 if (t.trackedQuestId == null) {
                     // An auto-track that landed during the load wins; it is newer.
                     t.trackedQuestId = WaypointPrefs.trackedFrom(stored);
@@ -227,6 +241,62 @@ public class WaypointService implements Listener {
         persist(playerId, WaypointPrefs.KEY_ENABLED, String.valueOf(enabled));
     }
 
+    // ==================== Guide bar (#2591, main thread) ====================
+
+    /**
+     * Sets a player's guide; it replaces any other and overrides the quest bar until cleared. The bar starts blue.
+     *
+     * @return false when the player has that guide mode turned off: the guide is kept but shows nothing
+     */
+    public boolean setGuide(UUID playerId, Guide guide) {
+        guides.put(playerId, guide);
+        Tracker t = trackers.get(playerId);
+        if (t != null) {
+            t.guideStartDist = -1;
+            t.guideTitle = null;
+        }
+        return isGuideEnabled(playerId, guide.mode());
+    }
+
+    /** The verdict: the bar turns green. False when the player has no guide. */
+    public boolean passGuide(UUID playerId) {
+        Guide g = guides.get(playerId);
+        if (g == null) return false;
+        guides.put(playerId, g.with(Guide.Status.PASSED));
+        return true;
+    }
+
+    /** Removes the guide; the tracked quest's bar comes back on the next tick. False when there was none. */
+    public boolean clearGuide(UUID playerId) {
+        Guide g = guides.remove(playerId);
+        Tracker t = trackers.get(playerId);
+        if (t != null) hideGuideBar(t);
+        return g != null;
+    }
+
+    /** The player's guide, or null. */
+    public Guide getGuide(UUID playerId) {
+        return guides.get(playerId);
+    }
+
+    /** Whether the player sees guide bars of {@code mode} (default on; on for an unknown player). */
+    public boolean isGuideEnabled(UUID playerId, GuideMode mode) {
+        Tracker t = trackers.get(playerId);
+        return t == null || !t.guideOff.contains(mode);
+    }
+
+    /** {@code /quest prefs guide <mode> <on|off>}: saves it; off removes a bar of that mode at once. */
+    public void setGuideEnabled(UUID playerId, GuideMode mode, boolean enabled) {
+        Tracker t = trackers.get(playerId);
+        if (t != null) {
+            if (enabled) t.guideOff.remove(mode);
+            else t.guideOff.add(mode);
+            Guide g = guides.get(playerId);
+            if (!enabled && g != null && g.mode() == mode) hideGuideBar(t);
+        }
+        persist(playerId, mode.prefKey(), String.valueOf(enabled));
+    }
+
     /** True when prefs and tracking are saved; false in YAML fallback (memory only until quit). */
     public boolean isPersistent() {
         return prefs != null && storageAvailable.getAsBoolean();
@@ -288,10 +358,19 @@ public class WaypointService implements Listener {
         long now = System.currentTimeMillis();
         for (Map.Entry<UUID, Tracker> e : trackers.entrySet()) {
             Tracker t = e.getValue();
-            if (t.trackedQuestId == null && t.bar == null) continue;
+            if (t.trackedQuestId == null && t.bar == null && t.guideBar == null && !guides.containsKey(e.getKey())) continue;
             Player p = plugin.getServer().getPlayer(e.getKey());
             if (p == null) continue;
             try {
+                Guide g = guides.get(e.getKey());
+                if (g != null && t.loaded && !t.guideOff.contains(g.mode())) {
+                    // The guide overrides the quest bar (#2591)
+                    hideBar(t);
+                    restoreCompass(t, p);
+                    showGuide(p, t, g);
+                    continue;
+                }
+                hideGuideBar(t);
                 update(p, t, now);
             } catch (RuntimeException ex) {
                 logger.warning("Waypoint update failed for " + p.getName() + ": " + ex.getMessage());
@@ -367,6 +446,54 @@ public class WaypointService implements Listener {
                 spawnTrail(p, here, wp, dist);
             }
         }
+    }
+
+    private void showGuide(Player p, Tracker t, Guide g) {
+        Location here = p.getLocation(t.scratch);
+        boolean same = g.isInWorld(p.getWorld().getName());
+        double dx = g.x() - here.getX(), dy = g.y() - here.getY(), dz = g.z() - here.getZ();
+        double dist = same ? Math.sqrt(dx * dx + dy * dy + dz * dz) : -1;
+        if (same && g.status() == Guide.Status.GO && dist <= Guide.ARRIVE_RADIUS) {
+            // Arriving only flips the bar to waiting; the verdict makes it green (workshop 2026-12-11)
+            Guide waiting = g.with(Guide.Status.WAITING);
+            if (guides.replace(p.getUniqueId(), g, waiting)) g = waiting;
+        }
+        if (same && t.guideStartDist < 0) t.guideStartDist = dist;
+        String title = same
+            ? g.title((int) Math.round(dist), BearingArrow.arrowFor(BearingArrow.sector(here.getYaw(), dx, dz)),
+                tagForGap(heightGap(dy)))
+            : g.crossWorldTitle(worldNames.displayName(g.world()));
+        if (t.guideBar == null) {
+            t.guideBar = plugin.getServer().createBossBar(title, g.status().color(), BarStyle.SOLID);
+            t.guideBar.addPlayer(p);
+            t.guideTitle = title;
+            t.guideColor = g.status().color();
+            t.guideProgress = -1;
+        }
+        if (!title.equals(t.guideTitle)) {
+            t.guideBar.setTitle(title);
+            t.guideTitle = title;
+        }
+        if (g.status().color() != t.guideColor) {
+            t.guideBar.setColor(g.status().color());
+            t.guideColor = g.status().color();
+        }
+        double progress = g.status() != Guide.Status.GO ? 1.0 : same ? WaypointResolver.progress(dist, t.guideStartDist) : 0.0;
+        if (Math.abs(progress - t.guideProgress) > 0.002) {
+            t.guideBar.setProgress(progress);
+            t.guideProgress = progress;
+        }
+    }
+
+    private static void hideGuideBar(Tracker t) {
+        if (t.guideBar != null) {
+            t.guideBar.removeAll();
+            t.guideBar = null;
+        }
+        t.guideTitle = null;
+        t.guideColor = null;
+        t.guideProgress = -1;
+        t.guideStartDist = -1;
     }
 
     private static boolean holdsCompass(Player p) {
@@ -518,6 +645,12 @@ public class WaypointService implements Listener {
             return out;
         }
         out.add("&6=== Waypoint: " + p.getName() + " ===");
+        Guide g = guides.get(p.getUniqueId());
+        if (g != null) {
+            out.add("&7Guide: &f" + g.mode().key() + " " + g.status() + " &7\"" + g.label() + "&7\" at &f" + g.world() + " "
+                + fmt(g.x()) + " " + fmt(g.y()) + " " + fmt(g.z()) + (t.guideOff.contains(g.mode()) ? " &c(player has "
+                + g.mode().key() + " guides off)" : " &7| bar shown: &f" + (t.guideBar != null)));
+        }
         out.add("&7Waypoints: " + (t.enabled ? "&aon" : "&coff") + " &7| prefs loaded: &f" + t.loaded
             + " &7| saved: &f" + isPersistent());
         if (t.trackedQuestId == null) {
@@ -592,6 +725,13 @@ public class WaypointService implements Listener {
         long trailUntil;
         boolean compassSet;
         long stateLoadRequestedAt;
+        /** Guide modes this player turned off (#2591). */
+        final java.util.Set<GuideMode> guideOff = java.util.EnumSet.noneOf(GuideMode.class);
+        BossBar guideBar;
+        String guideTitle;
+        BarColor guideColor;
+        double guideProgress = -1;
+        double guideStartDist = -1;
         /** Reused by {@code Player.getLocation(Location)} so the tick allocates no Location. */
         final Location scratch = new Location(null, 0, 0, 0);
     }

@@ -206,6 +206,47 @@ public class QuestApiEndpointImpl implements IQuestsApiService {
         return Math.max(lo, Math.min(hi, v));
     }
 
+    /**
+     * {@code POST /api/quests/guide} (#2591): the same control as {@code /quest guide}. The body is parsed here;
+     * the players are found and changed on the main thread.
+     */
+    @Override
+    public CompletableFuture<ApiResponse<?>> guide(String requestBody) {
+        org.fourz.RVNKQuests.waypoint.WaypointService svc = plugin.getWaypointService();
+        if (svc == null) {
+            return unavailable("waypoint service");
+        }
+        org.fourz.RVNKQuests.waypoint.GuideRequest req;
+        try {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> body = new com.google.gson.Gson().fromJson(requestBody, Map.class);
+            req = org.fourz.RVNKQuests.waypoint.GuideRequest.fromMap(body);
+        } catch (RuntimeException e) {
+            req = null;
+        }
+        if (req == null) {
+            return CompletableFuture.completedFuture(ApiResponse.error("INVALID_REQUEST", "The body is not a JSON object."));
+        }
+        if (req.isError()) {
+            return CompletableFuture.completedFuture(ApiResponse.error("INVALID_REQUEST", req.error()));
+        }
+        CompletableFuture<ApiResponse<?>> out = new CompletableFuture<>();
+        org.fourz.RVNKQuests.waypoint.GuideRequest r = req;
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            try {
+                org.fourz.RVNKQuests.waypoint.GuideControl.Outcome o =
+                    org.fourz.RVNKQuests.waypoint.GuideControl.apply(r, svc, plugin.getServer());
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("ok", o.ok());
+                data.put("results", o.lines());
+                out.complete(ApiResponse.success(data));
+            } catch (RuntimeException e) {
+                out.complete(internalError(e));
+            }
+        });
+        return out;
+    }
+
     private CompletableFuture<ApiResponse<?>> unavailable(String what) {
         return CompletableFuture.completedFuture(
             ApiResponse.error("INTERNAL_ERROR", "RVNKQuests " + what + " is not initialised"));

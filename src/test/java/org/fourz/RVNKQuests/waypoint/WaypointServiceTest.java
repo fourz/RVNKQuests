@@ -490,4 +490,78 @@ class WaypointServiceTest {
         List<String> lines = svc.describe(player);
         assertTrue(lines.stream().anyMatch(l -> l.contains("dy -120") && l.contains("▼120")), lines.toString());
     }
+
+    // ==================== Guide bar (#2591) ====================
+
+    private static Guide hall() {
+        return new Guide(GuideMode.QA, "The gold door", "2591", "sotw_sky_0", -421, 98, 19, 1, 2, Guide.Status.GO);
+    }
+
+    @Test
+    @DisplayName("guide: overrides the quest bar, yellow on arrival, green on pass, quest bar back on clear")
+    void guideWalk() {
+        BossBar guideBar = mock(BossBar.class);
+        when(server.createBossBar(anyString(), eq(BarColor.BLUE), any(BarStyle.class))).thenReturn(guideBar);
+        svc.load(id);
+        svc.track(player, "tfah_worldforge_aether", false);
+        svc.tick();
+        verify(bar).addPlayer(player);                       // the quest bar
+
+        assertTrue(svc.setGuide(id, hall()));
+        svc.tick();
+        verify(bar).removeAll();                             // the quest bar gives way
+        verify(guideBar).addPlayer(player);
+        assertEquals(Guide.Status.GO, svc.getGuide(id).status());
+
+        standAt(-421, 98, 21, 180f);                         // 2 blocks off: arrived
+        svc.tick();
+        assertEquals(Guide.Status.WAITING, svc.getGuide(id).status());
+        verify(guideBar).setColor(BarColor.YELLOW);
+
+        assertTrue(svc.passGuide(id));
+        svc.tick();
+        verify(guideBar).setColor(BarColor.GREEN);
+        standAt(-421, 98, 419, 180f);                        // walking off does not undo the verdict
+        svc.tick();
+        assertEquals(Guide.Status.PASSED, svc.getGuide(id).status());
+
+        assertTrue(svc.clearGuide(id));
+        verify(guideBar).removeAll();
+        clearInvocations(server);
+        svc.tick();
+        verify(server).createBossBar(anyString(), eq(BarColor.YELLOW), any(BarStyle.class));   // the quest bar again
+        assertNull(svc.getGuide(id));
+        assertFalse(svc.clearGuide(id));
+    }
+
+    @Test
+    @DisplayName("guide: a player with that mode off sees nothing; other modes still show")
+    void guideOptOut() {
+        when(prefs.getAllPreferences(id)).thenReturn(CompletableFuture.completedFuture(Map.of(GuideMode.QA.prefKey(), "false")));
+        svc.load(id);
+        assertFalse(svc.isGuideEnabled(id, GuideMode.QA));
+        assertFalse(svc.setGuide(id, hall()), "set reports that the player will not see it");
+        clearInvocations(server);
+        svc.tick();
+        verify(server, never()).createBossBar(anyString(), any(BarColor.class), any(BarStyle.class));
+
+        Guide event = new Guide(GuideMode.EVENT, "Start line", null, "sotw_sky_0", 0, 64, 0, 0, 0, Guide.Status.GO);
+        assertTrue(svc.setGuide(id, event));
+        svc.tick();
+        verify(server).createBossBar(anyString(), eq(BarColor.BLUE), any(BarStyle.class));
+    }
+
+    @Test
+    @DisplayName("guide prefs: off saves false and removes a bar of that mode")
+    void guidePrefSaved() {
+        BossBar guideBar = mock(BossBar.class);
+        when(server.createBossBar(anyString(), eq(BarColor.BLUE), any(BarStyle.class))).thenReturn(guideBar);
+        svc.load(id);
+        svc.setGuide(id, hall());
+        svc.tick();
+        svc.setGuideEnabled(id, GuideMode.QA, false);
+        verify(prefs).savePreference(id, "guide_qa_enabled", "false");
+        verify(guideBar).removeAll();
+        assertNotNull(svc.getGuide(id), "the guide is kept; only the bar goes");
+    }
 }

@@ -24,6 +24,7 @@ import java.util.function.Supplier;
  *        /quest prefs quiet disable
  *        /quest prefs channel <type> <channel> <on|off>
  *        /quest prefs waypoints <on|off>       (objective waypoints, #2264)
+ *        /quest prefs guide <qa|event|tour> <on|off>   (guide bars, #2591)
  *
  * Writes go to PlayerPreferencesService when available, local repo otherwise.
  * Never writes to both simultaneously.
@@ -80,6 +81,9 @@ public class QuestPrefsSubCommand extends BaseSubCommand {
             case "waypoints":
             case "waypoint":
                 return handleWaypoints(player, playerId, args);
+            case "guide":
+            case "guides":
+                return handleGuide(player, playerId, args);
             default:
                 showUsage(player);
                 return true;
@@ -106,6 +110,7 @@ public class QuestPrefsSubCommand extends BaseSubCommand {
         player.sendMessage(ChatColor.GRAY + "  quiet disable - Disable quiet hours");
         player.sendMessage(ChatColor.GRAY + "  channel <type> <channel> <on|off> - Toggle channel");
         player.sendMessage(ChatColor.GRAY + "  waypoints <on|off> - Show quest waypoints (now: " + waypointsLabel(playerId) + ")");
+        player.sendMessage(ChatColor.GRAY + "  guide <qa|event|tour> <on|off> - Show guide bars (now: " + guideLabel(playerId) + ")");
         player.sendMessage(ChatColor.YELLOW + "Notification Types:");
         player.sendMessage(ChatColor.GRAY + "  quest_start, quest_complete, quest_failed");
         player.sendMessage(ChatColor.GRAY + "  objective_progress, objective_complete");
@@ -311,6 +316,35 @@ public class QuestPrefsSubCommand extends BaseSubCommand {
         return true;
     }
 
+    /** {@code /quest prefs guide <qa|event|tour> <on|off>} (#2591): per-mode, default on. */
+    private boolean handleGuide(Player player, UUID playerId, String[] args) {
+        org.fourz.RVNKQuests.waypoint.WaypointService svc = plugin.getWaypointService();
+        if (svc == null) {
+            player.sendMessage(ChatColor.RED + "✖ Guide bars are not running on this server");
+            return true;
+        }
+        org.fourz.RVNKQuests.waypoint.GuideMode mode = args.length < 2 ? null : org.fourz.RVNKQuests.waypoint.GuideMode.parse(args[1]);
+        Boolean on = args.length < 3 ? null : org.fourz.RVNKQuests.waypoint.WaypointPrefs.parseToggle(args[2]);
+        if (mode == null || on == null) {
+            player.sendMessage(ChatColor.RED + "✖ Usage: /quest prefs guide <qa|event|tour> <on|off>");
+            player.sendMessage(ChatColor.GRAY + "Guide bars: " + guideLabel(playerId));
+            return true;
+        }
+        svc.setGuideEnabled(playerId, mode, on);
+        player.sendMessage(ChatColor.GREEN + "✓ " + mode.key() + " guide bars " + (on ? "on" : "off")
+            + (svc.isPersistent() ? "" : ChatColor.GRAY + " (not saved on this server)"));
+        return true;
+    }
+
+    private String guideLabel(UUID playerId) {
+        org.fourz.RVNKQuests.waypoint.WaypointService svc = plugin.getWaypointService();
+        if (svc == null) return "unavailable";
+        StringBuilder b = new StringBuilder();
+        for (org.fourz.RVNKQuests.waypoint.GuideMode m : org.fourz.RVNKQuests.waypoint.GuideMode.values())
+            b.append(b.length() == 0 ? "" : ", ").append(m.key()).append(svc.isGuideEnabled(playerId, m) ? " on" : " off");
+        return b.toString();
+    }
+
     private String waypointsLabel(UUID playerId) {
         org.fourz.RVNKQuests.waypoint.WaypointService svc = plugin.getWaypointService();
         return svc == null ? "unavailable" : (svc.isEnabled(playerId) ? "on" : "off");
@@ -318,7 +352,7 @@ public class QuestPrefsSubCommand extends BaseSubCommand {
 
     private void showUsage(Player player) {
         player.sendMessage(ChatColor.RED + "✖ Unknown preference action");
-        player.sendMessage(ChatColor.YELLOW + "Usage: /quest prefs [toggle|enable|disable|quiet|channel|waypoints]");
+        player.sendMessage(ChatColor.YELLOW + "Usage: /quest prefs [toggle|enable|disable|quiet|channel|waypoints|guide]");
         player.sendMessage(ChatColor.GRAY + "Use /quest prefs for more information");
     }
 
@@ -333,6 +367,12 @@ public class QuestPrefsSubCommand extends BaseSubCommand {
             completions.add("quiet");
             completions.add("channel");
             completions.add("waypoints");
+            completions.add("guide");
+        } else if ("guide".equalsIgnoreCase(args[0]) && args.length == 2) {
+            for (org.fourz.RVNKQuests.waypoint.GuideMode m : org.fourz.RVNKQuests.waypoint.GuideMode.values()) completions.add(m.key());
+        } else if ("guide".equalsIgnoreCase(args[0]) && args.length == 3) {
+            completions.add("on");
+            completions.add("off");
         } else if (args.length == 2) {
             if ("enable".equalsIgnoreCase(args[0]) || "disable".equalsIgnoreCase(args[0])) {
                 completions.add("quest_start");
