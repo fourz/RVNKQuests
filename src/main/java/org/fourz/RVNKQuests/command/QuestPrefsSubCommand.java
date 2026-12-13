@@ -25,6 +25,7 @@ import java.util.function.Supplier;
  *        /quest prefs channel <type> <channel> <on|off>
  *        /quest prefs waypoints <on|off>       (objective waypoints, #2264)
  *        /quest prefs guide <qa|event|tour> <on|off>   (guide bars, #2591)
+ *        /quest prefs <player|uuid> guide <qa|event|tour> <on|off>   (admin/console form, #2591)
  *
  * Writes go to PlayerPreferencesService when available, local repo otherwise.
  * Never writes to both simultaneously.
@@ -45,7 +46,7 @@ public class QuestPrefsSubCommand extends BaseSubCommand {
             "Manage your quest notification preferences",
             "/quest prefs [action]",
             "rvnkquests.prefs",
-            true  // player-only
+            false  // players; the console may use only the admin guide form (#2591)
         );
         this.prefsRepo = prefsRepo;
         this.prefsLookup = new PreferencesServiceLookup(plugin);
@@ -54,6 +55,9 @@ public class QuestPrefsSubCommand extends BaseSubCommand {
 
     @Override
     public boolean executeSubCommand(CommandSender sender, String[] args) {
+        if (isAdminGuideForm(args)) {
+            return handleAdminGuide(sender, args);
+        }
         if (!(sender instanceof Player)) {
             sender.sendMessage(ChatColor.RED + "✖ This command can only be used by players.");
             return true;
@@ -316,8 +320,53 @@ public class QuestPrefsSubCommand extends BaseSubCommand {
         return true;
     }
 
+    /** The player's own actions; anything else in the first slot is a player name or UUID. */
+    static final java.util.Set<String> ACTIONS = java.util.Set.of(
+        "toggle", "enable", "disable", "quiet", "channel", "waypoints", "waypoint", "guide", "guides");
+
+    /** {@code /quest prefs <player|uuid> guide ...}: the first word names a player, the second is "guide". */
+    static boolean isAdminGuideForm(String[] args) {
+        return args.length >= 2
+            && !ACTIONS.contains(args[0].toLowerCase())
+            && ("guide".equalsIgnoreCase(args[1]) || "guides".equalsIgnoreCase(args[1]));
+    }
+
+    /**
+     * {@code /quest prefs <player|uuid> guide <qa|event|tour> <on|off>} (#2591): sets another
+     * player's guide preference, so QA can run the opt-out check from the console. Needs
+     * {@code rvnkquests.admin}. Names resolve for online players only; use a UUID for others.
+     */
+    private boolean handleAdminGuide(CommandSender sender, String[] args) {
+        if (!sender.hasPermission(org.fourz.RVNKQuests.util.QaFireGate.PERM_ADMIN) && !sender.isOp()) {
+            sender.sendMessage(ChatColor.RED + "✖ You need " + org.fourz.RVNKQuests.util.QaFireGate.PERM_ADMIN + " to change another player's guide bars");
+            return true;
+        }
+        UUID target;
+        String name;
+        Player online = plugin.getServer().getPlayerExact(args[0]);
+        if (online != null) {
+            target = online.getUniqueId();
+            name = online.getName();
+        } else {
+            try {
+                target = UUID.fromString(args[0]);
+                name = args[0];
+            } catch (IllegalArgumentException e) {
+                sender.sendMessage(ChatColor.RED + "✖ No online player '" + args[0] + "' (use a UUID for an offline player)");
+                return true;
+            }
+        }
+        String[] rest = java.util.Arrays.copyOfRange(args, 1, args.length);
+        return applyGuide(sender, target, name, rest);
+    }
+
     /** {@code /quest prefs guide <qa|event|tour> <on|off>} (#2591): per-mode, default on. */
     private boolean handleGuide(Player player, UUID playerId, String[] args) {
+        return applyGuide(player, playerId, null, args);
+    }
+
+    /** Shared by the player and admin forms. {@code targetName} is null when players set their own. */
+    private boolean applyGuide(CommandSender player, UUID playerId, String targetName, String[] args) {
         org.fourz.RVNKQuests.waypoint.WaypointService svc = plugin.getWaypointService();
         if (svc == null) {
             player.sendMessage(ChatColor.RED + "✖ Guide bars are not running on this server");
@@ -326,12 +375,17 @@ public class QuestPrefsSubCommand extends BaseSubCommand {
         org.fourz.RVNKQuests.waypoint.GuideMode mode = args.length < 2 ? null : org.fourz.RVNKQuests.waypoint.GuideMode.parse(args[1]);
         Boolean on = args.length < 3 ? null : org.fourz.RVNKQuests.waypoint.WaypointPrefs.parseToggle(args[2]);
         if (mode == null || on == null) {
-            player.sendMessage(ChatColor.RED + "✖ Usage: /quest prefs guide <qa|event|tour> <on|off>");
+            player.sendMessage(ChatColor.RED + (targetName == null
+                ? "✖ Usage: /quest prefs guide <qa|event|tour> <on|off>"
+                : "✖ Usage: /quest prefs <player|uuid> guide <qa|event|tour> <on|off>"));
             player.sendMessage(ChatColor.GRAY + "Guide bars: " + guideLabel(playerId));
             return true;
         }
         svc.setGuideEnabled(playerId, mode, on);
-        player.sendMessage(ChatColor.GREEN + "✓ " + mode.key() + " guide bars " + (on ? "on" : "off")
+        if (targetName != null) {
+            logger.info("Guide pref set by " + player.getName() + ": " + targetName + " " + mode.key() + " " + (on ? "on" : "off"));
+        }
+        player.sendMessage(ChatColor.GREEN + "✓ " + (targetName == null ? "" : targetName + ": ") + mode.key() + " guide bars " + (on ? "on" : "off")
             + (svc.isPersistent() ? "" : ChatColor.GRAY + " (not saved on this server)"));
         return true;
     }
@@ -359,6 +413,16 @@ public class QuestPrefsSubCommand extends BaseSubCommand {
     @Override
     public List<String> getTabCompletions(CommandSender sender, String[] args) {
         List<String> completions = new ArrayList<>();
+
+        if (isAdminGuideForm(args)) {  // /quest prefs <player> guide <mode> <on|off> (#2591)
+            if (args.length == 3) {
+                for (org.fourz.RVNKQuests.waypoint.GuideMode m : org.fourz.RVNKQuests.waypoint.GuideMode.values()) completions.add(m.key());
+            } else if (args.length == 4) {
+                completions.add("on");
+                completions.add("off");
+            }
+            return completions;
+        }
 
         if (args.length == 1) {
             completions.add("toggle");
