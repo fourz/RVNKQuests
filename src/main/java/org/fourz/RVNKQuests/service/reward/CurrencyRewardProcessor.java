@@ -1,7 +1,6 @@
 package org.fourz.RVNKQuests.service.reward;
 
 import org.bukkit.Bukkit;
-import org.bukkit.entity.Player;
 import org.fourz.RVNKQuests.data.dto.RewardDTO;
 import org.fourz.RVNKQuests.data.dto.RewardType;
 import org.fourz.RVNKQuests.service.IRewardService.RewardDeliveryResult;
@@ -13,33 +12,23 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Processor for Currency/Token rewards.
- *
- * <p>Integrates with TokenEconomy plugin or other economy systems
- * to grant currency to players.</p>
+ * Processor for currency rewards. Pays through Vault, normally into TokenEconomy.
  *
  * <h2>Reward Configuration</h2>
  * <ul>
- *   <li>value: Currency type (default: "tokens")</li>
- *   <li>amount: Amount to grant</li>
- *   <li>metadata.economy: Economy plugin name (default: "TokenEconomy")</li>
+ *   <li>value: currency name, used in messages only (default: "tokens")</li>
+ *   <li>amount: amount to pay. RewardDTO raises anything below 1 to 1</li>
+ *   <li>metadata.economy: no longer needed. Accepted and ignored, so older quests keep working</li>
  * </ul>
  *
- * <h2>Integration</h2>
- * <p>Currently uses command-based integration via TokenEconomy's /tokens add command.
- * Future versions may support direct API integration.</p>
+ * <p>The result is the economy's own answer. Until 1.1.89 this ran {@code /tokens add}, which is an
+ * alias of {@code /balance}: nothing was paid and the reward was reported as delivered (#2672).</p>
  *
  * @since 1.0
  */
 public class CurrencyRewardProcessor implements RewardProcessor {
 
     private static final String DEFAULT_CURRENCY = "tokens";
-    private static final String DEFAULT_ECONOMY = "TokenEconomy";
-
-    // Cache economy availability check
-    private volatile Boolean economyAvailable = null;
-    private long lastCheck = 0;
-    private static final long CHECK_INTERVAL = 60000; // 1 minute
 
     @Override
     public RewardType getType() {
@@ -48,65 +37,35 @@ public class CurrencyRewardProcessor implements RewardProcessor {
 
     @Override
     public CompletableFuture<RewardDeliveryResult> deliver(UUID playerId, RewardDTO reward) {
+        int amount = reward.amount();
         return CompletableFuture.supplyAsync(() -> {
-            if (!checkEconomyAvailable()) {
+            if (!isAvailable()) {
                 return RewardDeliveryResult.failure(
-                    reward,
-                    "Economy plugin not available",
-                    "ECONOMY_UNAVAILABLE"
-                );
+                    reward, "No economy is registered with Vault", "ECONOMY_UNAVAILABLE");
             }
-
-            Player player = Bukkit.getPlayer(playerId);
-            String playerName = player != null ? player.getName() : getOfflinePlayerName(playerId);
-
-            if (playerName == null) {
-                return RewardDeliveryResult.failure(
-                    reward,
-                    "Could not resolve player name",
-                    "PLAYER_NOT_FOUND"
-                );
-            }
-
-            int amount = reward.amount();
-            if (amount <= 0) {
-                return RewardDeliveryResult.failure(
-                    reward,
-                    "Invalid currency amount: " + amount,
-                    "INVALID_AMOUNT"
-                );
-            }
-
-            String currency = reward.value() != null ? reward.value() : DEFAULT_CURRENCY;
-
+            String problem;
             try {
-                // Use command-based integration
-                String command = buildCurrencyCommand(playerName, amount, currency, reward);
-                
-                // Execute on main thread
-                Bukkit.getScheduler().runTask(
-                    Bukkit.getPluginManager().getPlugins()[0],
-                    () -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command)
-                );
-
-                return RewardDeliveryResult.success(
-                    reward,
-                    String.format("Granted %d %s to %s", amount, currency, playerName),
-                    Map.of(
-                        "amount", amount,
-                        "currency", currency,
-                        "playerName", playerName,
-                        "command", command
-                    )
-                );
-            } catch (Exception e) {
+                problem = VaultPayments.deposit(playerId, amount);
+            } catch (RuntimeException | LinkageError e) {
                 return RewardDeliveryResult.failure(
                     reward,
-                    "Failed to grant currency: " + e.getMessage(),
+                    "Failed to pay " + amount + " " + currency(reward) + ": " + e.getMessage(),
                     "DELIVERY_ERROR",
                     Map.of("exception", e.getClass().getSimpleName())
                 );
             }
+            if (problem != null) {
+                return RewardDeliveryResult.failure(
+                    reward,
+                    "Could not pay " + amount + " " + currency(reward) + " to " + playerId + ": " + problem,
+                    "PAYMENT_FAILED"
+                );
+            }
+            return RewardDeliveryResult.success(
+                reward,
+                "Paid " + amount + " " + currency(reward) + " to " + playerId,
+                Map.of("amount", amount, "currency", currency(reward))
+            );
         });
     }
 
@@ -114,29 +73,12 @@ public class CurrencyRewardProcessor implements RewardProcessor {
     public CompletableFuture<RewardValidationResult> validate(UUID playerId, RewardDTO reward) {
         return CompletableFuture.supplyAsync(() -> {
             if (reward.type() != RewardType.CURRENCY) {
-                return RewardValidationResult.invalid(
-                    reward,
-                    "Wrong reward type",
-                    "Expected CURRENCY"
-                );
+                return RewardValidationResult.invalid(reward, "Wrong reward type", "Expected CURRENCY");
             }
-
-            if (reward.amount() <= 0) {
+            if (!isAvailable()) {
                 return RewardValidationResult.invalid(
-                    reward,
-                    "Currency amount must be positive",
-                    "amount > 0"
-                );
+                    reward, "No economy is registered with Vault", "Vault and TokenEconomy required");
             }
-
-            if (!checkEconomyAvailable()) {
-                return RewardValidationResult.invalid(
-                    reward,
-                    "Economy plugin not available",
-                    "TokenEconomy or compatible economy plugin required"
-                );
-            }
-
             return RewardValidationResult.valid(reward);
         });
     }
@@ -156,9 +98,10 @@ public class CurrencyRewardProcessor implements RewardProcessor {
         return 40; // Medium priority
     }
 
+    /** Asked fresh each time, so an economy that is reloaded or starts late is found. */
     @Override
     public boolean isAvailable() {
-        return checkEconomyAvailable();
+        return Bukkit.getPluginManager().isPluginEnabled("Vault") && VaultPayments.isAvailable();
     }
 
     @Override
@@ -168,83 +111,12 @@ public class CurrencyRewardProcessor implements RewardProcessor {
 
     @Override
     public String formatReward(RewardDTO reward) {
-        String currency = reward.value() != null ? reward.value() : DEFAULT_CURRENCY;
-        return reward.amount() + " " + capitalize(currency);
+        String currency = currency(reward);
+        return reward.amount() + " " + Character.toUpperCase(currency.charAt(0)) + currency.substring(1);
     }
 
-    /**
-     * Check if economy plugin is available.
-     *
-     * @return true if economy is available
-     */
-    private boolean checkEconomyAvailable() {
-        long now = System.currentTimeMillis();
-        if (economyAvailable != null && (now - lastCheck) < CHECK_INTERVAL) {
-            return economyAvailable;
-        }
-
-        // Check for TokenEconomy
-        economyAvailable = Bukkit.getPluginManager().isPluginEnabled("TokenEconomy");
-        
-        // Could also check for Vault here for broader compatibility
-        if (!economyAvailable) {
-            economyAvailable = Bukkit.getPluginManager().isPluginEnabled("Vault");
-        }
-        
-        lastCheck = now;
-        return economyAvailable;
-    }
-
-    /**
-     * Build the command to grant currency.
-     *
-     * @param playerName The player name
-     * @param amount The amount
-     * @param currency The currency type
-     * @param reward The reward DTO for additional config
-     * @return The command string
-     */
-    private String buildCurrencyCommand(String playerName, int amount, String currency, RewardDTO reward) {
-        String economy = reward.metadata().get("economy");
-        if (economy == null) {
-            economy = DEFAULT_ECONOMY;
-        }
-
-        // TokenEconomy command format
-        if ("TokenEconomy".equalsIgnoreCase(economy)) {
-            return String.format("tokens add %s %d", playerName, amount);
-        }
-
-        // Vault/EssentialsX format
-        if ("Vault".equalsIgnoreCase(economy) || "Essentials".equalsIgnoreCase(economy)) {
-            return String.format("eco give %s %d", playerName, amount);
-        }
-
-        // Default to TokenEconomy format
-        return String.format("tokens add %s %d", playerName, amount);
-    }
-
-    /**
-     * Get offline player name from UUID.
-     *
-     * @param playerId The player's UUID
-     * @return The player name, or null if not found
-     */
-    private String getOfflinePlayerName(UUID playerId) {
-        var offlinePlayer = Bukkit.getOfflinePlayer(playerId);
-        return offlinePlayer.getName();
-    }
-
-    /**
-     * Capitalize first letter of string.
-     *
-     * @param str The string
-     * @return Capitalized string
-     */
-    private String capitalize(String str) {
-        if (str == null || str.isEmpty()) {
-            return str;
-        }
-        return Character.toUpperCase(str.charAt(0)) + str.substring(1);
+    private static String currency(RewardDTO reward) {
+        String value = reward.value();
+        return value == null || value.isBlank() ? DEFAULT_CURRENCY : value;
     }
 }

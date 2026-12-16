@@ -194,7 +194,7 @@ public class MyQuestPlugin extends JavaPlugin {
 
 - **RVNKCore**: Enhanced data management and cross-plugin services
 - **PlaceholderAPI**: Quest progress placeholders (planned)
-- **Vault**: Economy integration for quest rewards (planned)
+- **Vault** + **TokenEconomy**: pay `CURRENCY` quest rewards
 - **WorldGuard**: Region-based quest triggers (planned)
 
 ### Plugin Compatibility
