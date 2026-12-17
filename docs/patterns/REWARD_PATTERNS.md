@@ -303,11 +303,10 @@ rewardService.registerProcessor(RewardType.CUSTOM, new MyCustomProcessor());
 ### TokenEconomy Integration
 
 ```java
-// Currency rewards use TokenEconomy when available
+// Currency rewards are paid through Vault, into TokenEconomy (#2672)
 RewardDTO tokens = RewardDTO.currency("daily_tokens", 100);
 
-// Processor checks for TokenEconomy plugin
-// Falls back gracefully if unavailable
+// No economy, or a refused payment: the result is a failure with the reason
 ```
 
 ### LuckPerms Integration
