@@ -3,6 +3,7 @@ package org.fourz.RVNKQuests.reward;
 import org.fourz.RVNKQuests.data.dto.RewardDTO;
 import org.fourz.RVNKQuests.data.dto.RewardType;
 import org.fourz.RVNKQuests.service.OnceRewards;
+import org.fourz.RVNKQuests.service.reward.ItemRewardText;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -130,7 +131,13 @@ public final class OnAdvanceRewards {
         Map<String, String> metadata = new LinkedHashMap<>();
         if (e.get("metadata") instanceof Map<?, ?> meta) {
             for (Map.Entry<?, ?> m : meta.entrySet()) {
-                metadata.put(String.valueOf(m.getKey()), text(m.getValue()));
+                String mk = String.valueOf(m.getKey());
+                if (ItemRewardText.LORE_KEY.equals(mk) && m.getValue() instanceof java.util.Collection<?> lines) {
+                    // A lore list keeps its lines (#2671).
+                    metadata.put(mk, ItemRewardText.encodeLore(lines));
+                } else {
+                    metadata.put(mk, text(m.getValue()));
+                }
             }
         }
         Object once = e.get(OnceRewards.METADATA_KEY);

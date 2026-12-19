@@ -74,6 +74,15 @@ class QuestYamlRoundTripTest {
             type: EXPERIENCE
             value: points
             amount: 50
+          cavern_bell:
+            type: ITEM
+            value: BELL
+            amount: 1
+            metadata:
+              displayName: '&eThe Quiet Bell'
+              lore:
+              - One harbour bell, bronze, with clapper.
+              - '&7Rings once.'
         """;
 
     private static QuestDTO load(Path dataFolder) {
@@ -122,6 +131,10 @@ class QuestYamlRoundTripTest {
         assertTrue(OnceRewards.isOnceServer(gives.get(2)));
         assertTrue(OnceRewards.isOnceServer(reward(quest, "cavern_wake")));
         assertFalse(OnceRewards.isOnceServer(reward(quest, "cavern_xp")));
+        // A lore list keeps one line per entry, commas included (#2671).
+        assertEquals(List.of("One harbour bell, bronze, with clapper.", "\u00a77Rings once."),
+            org.fourz.RVNKQuests.service.reward.ItemRewardText.parseLore(
+                reward(quest, "cavern_bell").metadata().get("lore")));
     }
 
     @Test
@@ -148,6 +161,8 @@ class QuestYamlRoundTripTest {
         assertEquals(onAdvance(imported), onAdvance(reimported));
         assertEquals(reward(imported, "cavern_wake"), reward(reimported, "cavern_wake"));
         assertEquals(reward(imported, "cavern_xp"), reward(reimported, "cavern_xp"));
+        assertEquals(reward(imported, "cavern_bell"), reward(reimported, "cavern_bell"));
+        assertTrue(text.contains("- One harbour bell, bronze, with clapper."), text);
 
         // And a second export of the re-import is byte-identical: the format is a fixed point.
         when(plugin.getDataFolder()).thenReturn(exported.toFile());
