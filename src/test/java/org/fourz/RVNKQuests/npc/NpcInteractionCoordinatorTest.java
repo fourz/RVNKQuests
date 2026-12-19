@@ -685,4 +685,93 @@ class NpcInteractionCoordinatorTest {
         assertFalse(line.contains("&o"));
         assertTrue(line.contains("The spores remember."));
     }
+
+    @Nested
+    @DisplayName("duplicate click guard (#2696)")
+    class DuplicateClicks {
+
+        private final java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong(1_000L);
+
+        @BeforeEach
+        void guardOn() {
+            coordinator.setDuplicateClickWindow(250L, now::get);
+        }
+
+        @Test
+        @DisplayName("one click arriving as two events sends only the offer line (the Tolla double line)")
+        void offerThenDuplicateIsSilent() {
+            AtomicReference<QuestState> s = new AtomicReference<>(QuestState.NOT_STARTED);
+            trigger(quest("q1", s, true), "guide_ruins", "advance_state", "QUEST_ACTIVE");
+            withLoreForAllContexts("guide_ruins");
+
+            dispatch(rightClick(player, "guide_ruins"));
+            now.addAndGet(5L);
+            dispatch(rightClick(player, "guide_ruins"));
+
+            assertEquals(QuestState.QUEST_ACTIVE, s.get());
+            assertEquals(1, sentLines().size());
+            assertTrue(sentLines().get(0).contains("guide_ruins offers"));
+        }
+
+        @Test
+        @DisplayName("a second click after the window speaks again")
+        void clickAfterWindowSpeaks() {
+            AtomicReference<QuestState> s = new AtomicReference<>(QuestState.NOT_STARTED);
+            trigger(quest("q1", s, true), "guide_ruins", "advance_state", "QUEST_ACTIVE");
+            withLoreForAllContexts("guide_ruins");
+
+            dispatch(rightClick(player, "guide_ruins"));
+            now.addAndGet(250L);
+            dispatch(rightClick(player, "guide_ruins"));
+
+            assertEquals(2, sentLines().size());
+            assertTrue(sentLines().get(1).contains("guide_ruins is waiting"));
+        }
+
+        @Test
+        @DisplayName("another NPC or another click type inside the window is not a duplicate")
+        void otherNpcOrClickSpeaks() {
+            AtomicReference<QuestState> a = new AtomicReference<>(QuestState.QUEST_ACTIVE);
+            AtomicReference<QuestState> b = new AtomicReference<>(QuestState.QUEST_ACTIVE);
+            trigger(quest("qa", a, true), "guide_a", "click", "any", "advance_state", "QUEST_ACTIVE");
+            trigger(quest("qb", b, true), "guide_b", "advance_state", "QUEST_ACTIVE");
+            withLoreForAllContexts("guide_a");
+            withLoreForAllContexts("guide_b");
+
+            dispatch(rightClick(player, "guide_a"));
+            dispatch(rightClick(player, "guide_b"));
+            dispatch(click(player, "guide_b", ClickType.LEFT));
+
+            assertEquals(2, sentLines().size());
+        }
+
+        @Test
+        @DisplayName("another player's click is not a duplicate")
+        void otherPlayerSpeaks() {
+            AtomicReference<QuestState> s = new AtomicReference<>(QuestState.QUEST_ACTIVE);
+            trigger(quest("q1", s, true), "guide_ruins", "advance_state", "QUEST_ACTIVE");
+            withLoreForAllContexts("guide_ruins");
+            Player other = player("Other");
+
+            dispatch(rightClick(player, "guide_ruins"));
+            dispatch(rightClick(other, "guide_ruins"));
+
+            assertEquals(1, sentLines().size());
+            verify(other, times(1)).sendMessage(anyString());
+        }
+
+        @Test
+        @DisplayName("with the guard off (window 0) both events speak, as before")
+        void guardOffSpeaksTwice() {
+            coordinator.setDuplicateClickWindow(0L, null);
+            AtomicReference<QuestState> s = new AtomicReference<>(QuestState.NOT_STARTED);
+            trigger(quest("q1", s, true), "guide_ruins", "advance_state", "QUEST_ACTIVE");
+            withLoreForAllContexts("guide_ruins");
+
+            dispatch(rightClick(player, "guide_ruins"));
+            dispatch(rightClick(player, "guide_ruins"));
+
+            assertEquals(2, sentLines().size());
+        }
+    }
 }
