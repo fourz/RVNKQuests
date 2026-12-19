@@ -1,7 +1,8 @@
 # NPC_DIALOGUE: design for review (#2594, D1 of epic #2701)
 
-Status: **design, not built.** The build is fourz/Ravenkaft-Dev#2702 (D2). D2 starts after Derek
-approves this document.
+Status: **approved (section 10) and built in RVNKQuests 1.1.94** (fourz/Ravenkaft-Dev#2702, D2). The
+reference for authors is `docs/quest-engine.md` section 13. Section 11 lists where the build differs
+from this text.
 
 All code references are to RVNKQuests `origin/icarus/dev` at `ed6e7ca` (1.1.91). A path without a
 prefix is under `src/main/java/org/fourz/RVNKQuests/`.
@@ -723,3 +724,27 @@ All five open questions were decided as recommended:
    No move listener.
 5. **The bot allowlist widens** for `/quest say` and `/rvnk npc click <key> wizardofire right`
    (both act only on the bot). The `qa_run.py` change is in the parent repo.
+
+---
+
+## 11. Build notes (1.1.94, #2702)
+
+Where the build had to choose something this design did not say, or said differently:
+
+- **A node whose replies are all hidden closes the conversation** after its lines, like an end node.
+  The design closed only on a node with no options; a session with nothing to say would otherwise
+  sit open until the timeout. Preflight still warns about such nodes.
+- **Numbers count open replies only.** Locked (`locked_text`) lines show without a number, so
+  `/quest say 2` is the second clickable line.
+- **The component id reaches the component.** The factory now passes it to `NPC_DIALOGUE` (no other
+  component needed it); sessions and the hidden `~gave.<component>.<option>` flag use it.
+- **An advancing reply whose `goto` node has replies** is a load warning: once the quest has moved on,
+  the next say ends the conversation, so those replies can never be chosen. Use an end node.
+- **`sets_path` stays written after a refused advance**, as on `TALK_TO` (5.2.1 writes it before the
+  advance). Only take, flags and give wait for the commit.
+- **Currency at commit:** if the money is gone between the check and the commit, the advance stands
+  and a warning is logged (the `DELIVER` rule for items moved before the commit).
+- **The 500 ms rate limit is checked first**, before the session, so a burst never reaches the other
+  checks.
+- **Admin flags command:** `/quest debug flags <player> <quest> [set|clear <flag>]` (online players).
+

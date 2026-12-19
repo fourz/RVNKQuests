@@ -1,0 +1,116 @@
+quest_id: qa2702_dialogue
+name: The Lamps of Gloamwick
+description: Dev QA only (#2702) - do not deploy to Event or production. Misprint is reading the
+  Gloamwick lamplighter's part today, and the lamps are dark. A demo of NPC_DIALOGUE with two endings.
+repeatable: false
+cooldown_minutes: 0
+metadata:
+  # Dev QA fixture for #2702 (NPC_DIALOGUE), world `world`, Shadowrealm Gloamwick. The NPC is the
+  # real Dev NPC gloam_misprint (Citizens id 8, "Misprint", -628 78 742).
+  # Voice (workshop 2026-12-10): Shadowrealm town NPCs are Archivist understudies who slip out of
+  # character. Misprint is the "I am Error" homage: "I am Misprint."
+  # Console setup, before the run:
+  #   rvnk npc tag gloam_misprint 8          (only if `quest debug preflight qa2702_dialogue` says it is not tagged)
+  #   quest import qa2702_dialogue
+  #   quest reset qa2702_dialogue wizardofire
+  #   give wizardofire minecraft:glowstone_dust 4
+  # Steps:
+  #   trig_misprint  the first click on Misprint starts the quest (QUEST_ACTIVE)
+  #   talk_misprint  the next click opens the conversation; /quest say <reply> answers
+  # Ending KEEPER: hand over 4 glowstone dust (gated reply, take) -> COMPLETED, path KEEPER, 100 xp.
+  # Ending SNUFFER: leave the lamps dark -> COMPLETED, path SNUFFER, 25 xp.
+  # Flag heard_name: set by the "different name" reply, which then hides; it opens the "who" reply.
+  # Between runs: quest reset qa2702_dialogue wizardofire (clears path and flags).
+  required_worlds:
+  - world
+  components:
+    trig_misprint:
+      type: NPC_INTERACT
+      npc_key: gloam_misprint
+      required_state: NOT_STARTED
+      advance_state: QUEST_ACTIVE
+      description: Speak to Misprint in Gloamwick
+    talk_misprint:
+      objective_type: NPC_DIALOGUE
+      npc_key: gloam_misprint
+      start: greet
+      timeout_seconds: 20            # short, so the bot can test the timeout
+      description: Talk to Misprint about the lamps
+      nodes:
+        greet:
+          npc:
+          - "&7*squints at a page* &fI am... no. Wrong line. Again."
+          - "You are here about the lamps?"
+          options:
+          - id: lamps
+            text: "Yes. Why are the lamps dark?"
+            goto: lamps
+          - id: name                 # shown once: hidden after the flag is set
+            text: "You said a different name just now."
+            if:
+            - lacks_flag: heard_name
+            set_flag: [heard_name]
+            goto: misprint
+          - id: bye
+            text: "Never mind."
+            end: true
+        misprint:
+          npc:
+          - "I am Misprint."
+          - "Forget that. The lamplighter is... away. I read the part today."
+          options:
+          - id: back
+            text: "About the lamps..."
+            goto: lamps
+        lamps:
+          npc:
+          - "The wicks are dry. Four measures of glowdust would wake them."
+          options:
+          - id: relight              # ending KEEPER: gated reply, take + give
+            text: "Here is the glowdust. Light them."
+            if:
+            - has_item: {item_type: GLOWSTONE_DUST, amount: 4}
+            locked_text: "(You need 4 glowstone dust.)"
+            take:
+              items:
+              - {item_type: GLOWSTONE_DUST, amount: 4}
+            sets_path: KEEPER
+            advance_state: COMPLETED
+            give:
+            - {reward_id: keeper_xp, type: EXPERIENCE, value: points, amount: 100}
+            goto: end_keeper
+          - id: snuff                # ending SNUFFER
+            text: "Leave them dark. The dark suits this town."
+            sets_path: SNUFFER
+            advance_state: COMPLETED
+            give:
+            - {reward_id: snuffer_xp, type: EXPERIENCE, value: points, amount: 25}
+            goto: end_snuff
+          - id: who                  # gated on the flag
+            text: "Who writes your lines, Misprint?"
+            if:
+            - has_flag: heard_name
+            goto: author
+        author:
+          npc:
+          - "&7*whispers* &fThe Archivist. Do not tell them I said so."
+          options:
+          - id: back2
+            text: "About the lamps..."
+            goto: lamps
+        end_keeper:
+          npc:
+          - "The lamps wake, one by one. Gloamwick remembers its streets."
+        end_snuff:
+          npc:
+          - "Dark it stays. Somewhere, a page turns by itself."
+  state_mapping:
+    NOT_STARTED:
+    - trig_misprint
+    QUEST_ACTIVE:
+    - talk_misprint
+rewards:
+  qa2702_dialogue_xp:
+    type: EXPERIENCE
+    value: points
+    amount: 10
