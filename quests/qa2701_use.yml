@@ -8,9 +8,10 @@ metadata:
   # Console setup, before the run:
   #   quest import qa2701_use
   #   quest reset qa2701_use wizardofire
-  #   quest trigger wizardofire qa2701_use                (start: QUEST_ACTIVE)
+  #   quest trigger wizardofire qa2701_use --force                (start: QUEST_ACTIVE; without --force it stops at TRIGGER_FOUND)
   #   item replace entity wizardofire hotbar.0 with minecraft:snowball 3
-  # Step: the bot holds the snowballs and uses the item three times; at 3 the quest completes.
+  # Step: the bot holds the snowballs and right-clicks a plain block three times (`use <x y z>`; MCC
+  # `useitem` in the air does not reach the server, #2705); at 3 the quest completes.
   # Proof: /quest progress qa2701_use wizardofire shows COMPLETED.
   start_trigger: quest trigger
   components:

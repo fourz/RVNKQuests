@@ -8,7 +8,7 @@ metadata:
   # Console setup, before the run:
   #   quest import qa2701_place
   #   quest reset qa2701_place wizardofire
-  #   quest trigger wizardofire qa2701_place                (start: QUEST_ACTIVE)
+  #   quest trigger wizardofire qa2701_place --force                (start: QUEST_ACTIVE; without --force it stops at TRIGGER_FOUND)
   #   item replace entity wizardofire hotbar.0 with minecraft:oak_planks 3
   # Step: the bot holds the planks and right-clicks three ground blocks next to it; at 3 the quest completes.
   # Proof: /quest progress qa2701_place wizardofire shows COMPLETED.
