@@ -110,6 +110,17 @@ public class NpcInteractionCoordinator implements Listener {
     /** Set by the plugin once the dialogue engine is up (#2702); null = no conversations. */
     private volatile DialogueOpener dialogueOpener;
 
+    /** One click's identity for the duplicate guard (#2696). */
+    private record LastClick(String key, RvnkNpcInteractEvent.ClickType click, long atMs) {}
+
+    /** The last click per player, for the duplicate guard. Main thread only. */
+    private final Map<java.util.UUID, LastClick> lastClicks = new java.util.HashMap<>();
+
+    /** 0 = guard off (the default, and what the unit tests use). The plugin sets 250 ms. */
+    private volatile long duplicateWindowMs = 0L;
+
+    private volatile java.util.function.LongSupplier clock = System::currentTimeMillis;
+
     private final AtomicBoolean validationScheduled = new AtomicBoolean(false);
     private final AtomicBoolean unavailableWarned = new AtomicBoolean(false);
 
@@ -136,6 +147,31 @@ public class NpcInteractionCoordinator implements Listener {
         this.delayedTask = delayedTask;
         this.warn = warn != null ? warn : msg -> { };
         this.debug = debug != null ? debug : msg -> { };
+    }
+
+    /**
+     * Turns on the duplicate-click guard (#2696): a second event for the same player, NPC key and
+     * click type within {@code windowMs} of the first speaks no line and opens no conversation.
+     * One real right-click can reach the server as two events (a client sends a second, off-hand
+     * interaction when the first does nothing), and each event used to speak: on RVNK Event,
+     * Warden Tolla sent her offer line and then her active line for one click (2026-11-22).
+     *
+     * @param windowMs the window; 0 turns the guard off
+     * @param clock    milliseconds source; null keeps the current one
+     */
+    public void setDuplicateClickWindow(long windowMs, java.util.function.LongSupplier clock) {
+        this.duplicateWindowMs = Math.max(0L, windowMs);
+        if (clock != null) this.clock = clock;
+    }
+
+    /** True when this click repeats the player's last one within the window. Records the click. */
+    private boolean isDuplicateClick(Player player, String key, RvnkNpcInteractEvent.ClickType click) {
+        long window = duplicateWindowMs;
+        if (window <= 0L) return false;
+        long now = clock.getAsLong();
+        LastClick last = lastClicks.put(player.getUniqueId(), new LastClick(key, click, now));
+        return last != null && last.key().equals(key) && last.click() == click
+            && now - last.atMs() >= 0L && now - last.atMs() < window;
     }
 
     /** Wires the dialogue engine in (#2702). Null turns conversations off. */
@@ -199,6 +235,12 @@ public class NpcInteractionCoordinator implements Listener {
         RvnkNpcInteractEvent.ClickType click = event.getClickType();
         String npcName = event.getNpcName();
         org.bukkit.Location npcLocation = event.getLocation();
+
+        if (isDuplicateClick(player, key, click)) {
+            debug.accept("NPC click " + key + " by " + player.getName() + " repeats the last one within "
+                + duplicateWindowMs + " ms - no line (#2696)");
+            return;
+        }
 
         if (claims == null || claims.isEmpty()) {
             // #2702: no advance, so the click may open a conversation. It replaces the fallback,

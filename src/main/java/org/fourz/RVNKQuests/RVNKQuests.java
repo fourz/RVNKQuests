@@ -450,6 +450,8 @@ public class RVNKQuests extends JavaPlugin {
                 },
                 npcLog::warning,
                 npcLog::debug);
+            // One real click can arrive as two events; the second speaks no line (#2696)
+            npcCoordinator.setDuplicateClickWindow(250L, null);
             getServer().getPluginManager().registerEvents(npcCoordinator, this);
             logger.info("NPC bridge listener registered (NPC_INTERACT, TALK_TO, DELIVER, npc_<key>_<context> dialogue)");
             initDialogue();
