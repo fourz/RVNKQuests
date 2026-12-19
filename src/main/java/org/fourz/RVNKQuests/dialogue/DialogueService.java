@@ -146,13 +146,15 @@ public class DialogueService {
             status(sender, ENDED);
             return;
         }
+        // Any say on a live conversation counts as activity, refused or not: the timeout is for a
+        // player who walked off, not for one who clicked an old line.
+        session.touch(now);
 
         if (idArg == null) {
             if (session.inFlight()) {
                 status(sender, ONE_MOMENT);
                 return;
             }
-            session.touch(now);
             show(player, session, component, node);
             return;
         }
@@ -181,7 +183,6 @@ public class DialogueService {
         }
 
         session.setInFlight(true);
-        session.touch(now);
         DataDrivenQuest quest = component.getQuest();
         CompletableFuture<Boolean> holds;
         try {

@@ -746,5 +746,7 @@ Where the build had to choose something this design did not say, or said differe
   and a warning is logged (the `DELIVER` rule for items moved before the commit).
 - **The 500 ms rate limit is checked first**, before the session, so a burst never reaches the other
   checks.
+- **Any `/quest say` on a live conversation resets the idle timer**, refused or not (after the session
+  and state checks). The timeout is for a player who left, not for one who clicked an old line.
 - **Admin flags command:** `/quest debug flags <player> <quest> [set|clear <flag>]` (online players).
 

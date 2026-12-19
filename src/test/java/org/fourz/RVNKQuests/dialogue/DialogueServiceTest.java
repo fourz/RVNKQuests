@@ -153,6 +153,18 @@ class DialogueServiceTest {
         }
 
         @Test
+        @DisplayName("a refused say still counts as activity for the timeout")
+        void refusedSayTouches() {
+            f.open();
+            f.clock[0] += 15_000;
+            f.say("forged");
+            assertEquals(DialogueService.NOT_OPEN, f.lastLine());
+            f.clock[0] += 15_000;
+            f.say("lamps");
+            assertTrue(anyLine("Four measures of glowdust"));
+        }
+
+        @Test
         @DisplayName("too far from the NPC: refused, the conversation stays open")
         void tooFar() {
             f.open();
