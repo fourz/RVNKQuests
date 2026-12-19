@@ -1612,6 +1612,21 @@ prerequisite read that fails. The locked line is per NPC key, not per quest: one
 quests plays one `npc_<key>_locked` line. Give the gated quest its own NPC key; on an NPC that the
 prerequisite quest also uses, that quest's own `offer`/`active`/`done` line outranks `locked`.
 
+### NPC conversations with choices: `NPC_DIALOGUE` (design, not built; #2594)
+
+Not in the code yet. The design is in [`design/npc-dialogue.md`](design/npc-dialogue.md), for
+Derek's review; the build is fourz/Ravenkaft-Dev#2702. In short:
+
+- An `NPC_DIALOGUE` objective holds `nodes` of NPC lines and up to 6 clickable replies, written
+  inside the quest YAML.
+- A click runs `/quest say <id> <step>`. The QA bot types `/quest say <id>`.
+- A reply can advance the state (forward only), set `path_choice`, set or clear per-player flags,
+  give rewards (the `on_advance` shape) and take items or currency. It can be hidden behind
+  `has_item`, `has_discovery`, `has_flag`, `quest_done` or `path`.
+- Flags go in a new table, `quest_player_flags`.
+- When no advance commits on a click, an open dialogue replaces the `active` / `locked` / `idle`
+  line. When an advance commits, its line plays and the dialogue opens on the next click.
+
 ### PlaceholderAPI expansion `%rvnkquests_*%` (#2214)
 
 Registered when PlaceholderAPI is enabled (`softdepend`). `persist()` is true. Values come from the
