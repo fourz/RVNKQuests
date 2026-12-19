@@ -77,4 +77,15 @@ class Qa2701DemoQuestsTest {
         assertEquals("SKYSTACK_DESCEND", components(q).get("obj_fall").get("objective_type"));
         assertEquals("ground", components(q).get("obj_fall").get("layer"));
     }
+
+    @Test
+    void actionDemos(@TempDir Path dir) throws Exception {
+        Map<String, String> types = Map.of("qa2701_craft", "CRAFT", "qa2701_mine", "MINE",
+                "qa2701_place", "PLACE", "qa2701_use", "USE_ITEM");
+        for (Map.Entry<String, String> e : types.entrySet()) {
+            QuestDTO q = load(dir, e.getKey());
+            assertWellFormed(q);
+            assertEquals(e.getValue(), components(q).get("obj_action").get("objective_type"), e.getKey());
+        }
+    }
 }

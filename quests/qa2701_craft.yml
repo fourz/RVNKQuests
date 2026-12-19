@@ -1,0 +1,40 @@
+quest_id: qa2701_craft
+name: QA CRAFT objective
+description: Dev QA only (#1655) - do not deploy to Event or production. Craft four oak planks (one oak log at a crafting table).
+repeatable: true
+cooldown_minutes: 0
+metadata:
+  # Dev QA fixture for #1655 (CRAFT objective), any world. Re-run with /quest reset.
+  # Console setup, before the run:
+  #   quest import qa2701_craft
+  #   quest reset qa2701_craft wizardofire
+  #   quest trigger wizardofire qa2701_craft                (start: QUEST_ACTIVE)
+  #   execute in minecraft:<world> run setblock X Y Z minecraft:crafting_table   (next to the bot)
+  #   item replace entity wizardofire hotbar.0 with minecraft:oak_log 1
+  # Step: the bot opens the crafting table, moves the log into the grid and takes the 4 planks; at 4 the quest completes.
+  # Proof: /quest progress qa2701_craft wizardofire shows COMPLETED.
+  start_trigger: quest trigger
+  components:
+    trig_start:
+      type: COMMAND
+      required_state: NOT_STARTED
+      advance_state: QUEST_ACTIVE
+      description: Started by the QA run (quest trigger)
+    obj_action:
+      objective_type: CRAFT
+      item: OAK_PLANKS
+      amount: 4
+      required_state: QUEST_ACTIVE
+      advance_state: COMPLETED
+      description: Craft four oak planks (one oak log at a crafting table).
+      advance_message: "&7QA #1655: &fCRAFT x4 done - quest complete."
+  state_mapping:
+    NOT_STARTED:
+    - trig_start
+    QUEST_ACTIVE:
+    - obj_action
+rewards:
+  qa2701_craft_xp:
+    type: EXPERIENCE
+    value: points
+    amount: 5

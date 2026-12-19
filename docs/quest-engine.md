@@ -652,6 +652,50 @@ Material names must match Bukkit's `Material` enum for the server's MC version. 
 - `WRITABLE_BOOK` (was `BOOK_AND_QUILL`)
 - `WRITTEN_BOOK` (unchanged)
 
+### CRAFT, MINE, PLACE, USE_ITEM
+
+*(1.1.92, #1655)* Count a vanilla action until it reaches `amount`. Before 1.1.92 these four types
+were declared but built nothing: a quest that named one loaded and never advanced.
+
+```yaml
+obj_planks:
+  objective_type: CRAFT
+  item: OAK_PLANKS
+  amount: 8
+obj_quarry:
+  objective_type: MINE
+  block: [STONE, DEEPSLATE]
+  amount: 20
+  world: world
+obj_signal:
+  objective_type: USE_ITEM
+  item: FIREWORK_ROCKET
+  amount: 3
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `item` (CRAFT, USE_ITEM) / `block` (MINE, PLACE) | String or list | Bukkit `Material` name(s); `minecraft:` ids work. `material` is accepted for every type. Omitted: any material counts. An unknown name fails the component (`quest component add` rejects it). |
+| `amount` | Integer | How many; default 1. `required_amount` is accepted too. |
+| `world` | String | Optional. Count only in this world. |
+| `use` | String | USE_ITEM only. `click` (default): a right-click with the item, on air or a block. `consume`: eating or drinking it. |
+| `required_state` / `advance_state` | String | Defaults `QUEST_ACTIVE` / `OBJECTIVE_FOUND`, as for KILL. |
+| `context_key` | String | Runtime context key for the count; default `<type>_count`. |
+| `requires_path`, `sets_path` | String | XOR branching, as for KILL. |
+
+What counts:
+
+| Type | Event | Counts |
+|---|---|---|
+| `CRAFT` | `CraftItemEvent` | The result's stack size. A shift-click counts as many crafts as the scarcest ingredient allows (a full inventory can make fewer). |
+| `MINE` | `BlockBreakEvent` | One per block broken, by its block type. Blocks the player placed count too. |
+| `PLACE` | `BlockPlaceEvent` | One per block placed, by the **placed block** type (wheat seeds place `WHEAT`). |
+| `USE_ITEM` | `PlayerInteractEvent` / `PlayerItemConsumeEvent` | One per right-click with the item (`click`), or one per item eaten or drunk (`consume`). |
+
+Cancelled events never count (WorldGuard, a protected block). Counts are per player and in memory,
+like KILL: a restart, `/quest reload` or a quit starts them again, and so does any action while the
+player is out of `required_state`.
+
 ### REACH
 
 Player walks to a location. The target can be fixed coordinates or a runtime context location set by a trigger.

@@ -337,6 +337,12 @@ public class QuestComponentFactory {
             // #2390: hand a matching main-hand item to the keyed NPC; taken only on a committed advance.
             case DELIVER -> npcApiPresent("DELIVER")
                 ? new org.fourz.RVNKQuests.objective.generic.GenericDeliverObjective(plugin, quest, config) : null;
+            // #1655: vanilla action counts. Before 1.1.92 these four fell to the default and built
+            // nothing, so a quest that named one loaded and never advanced.
+            case CRAFT -> new GenericActionObjective(plugin, quest, config, GenericActionObjective.Kind.CRAFT);
+            case MINE -> new GenericActionObjective(plugin, quest, config, GenericActionObjective.Kind.MINE);
+            case PLACE -> new GenericActionObjective(plugin, quest, config, GenericActionObjective.Kind.PLACE);
+            case USE_ITEM -> new GenericActionObjective(plugin, quest, config, GenericActionObjective.Kind.USE_ITEM);
             case DUNGEON_CLEAR -> dungeonApiPresent("DUNGEON_CLEAR")
                 ? new org.fourz.RVNKQuests.dungeon.GenericDungeonClearObjective(plugin, quest, config) : null;
             case REGION_ENTER -> regionApiPresent("REGION_ENTER")
