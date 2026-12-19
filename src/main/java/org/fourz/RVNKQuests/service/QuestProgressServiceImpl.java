@@ -276,9 +276,27 @@ public class QuestProgressServiceImpl implements IQuestProgressService {
             playerObjectives.remove(questId);
         }
 
+        // Dialogue flags of this quest go with its progress (#2702, decision 1): reset, abandon and
+        // repeat all come through here. A failed flag delete is logged and does not fail the reset.
+        CompletableFuture<Integer> flagsCleared = CompletableFuture.completedFuture(0);
+        PlayerFlagService flags = plugin.getPlayerFlags();
+        if (flags != null) {
+            try {
+                flagsCleared = flags.clearQuest(playerUuid, questId).exceptionally(ex -> {
+                    logger.warning("Could not clear quest flags of " + questId + " for " + playerUuid + ": "
+                        + ex.getMessage());
+                    return 0;
+                });
+            } catch (RuntimeException e) {
+                logger.warning("Could not clear quest flags of " + questId + " for " + playerUuid + ": " + e);
+            }
+        }
+
         // Delete from repository
+        CompletableFuture<Integer> flagsDone = flagsCleared;
         return getActiveRepo().deleteProgress(playerUuid, questId)
-            .thenCompose(deleted -> getActiveRepo().deleteObjectiveProgress(playerUuid, questId));
+            .thenCompose(deleted -> getActiveRepo().deleteObjectiveProgress(playerUuid, questId))
+            .thenCombine(flagsDone, (deleted, cleared) -> deleted);
     }
 
     @Override

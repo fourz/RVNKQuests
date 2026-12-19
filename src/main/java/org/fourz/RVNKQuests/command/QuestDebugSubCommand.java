@@ -33,7 +33,9 @@ public class QuestDebugSubCommand extends BaseSubCommand {
         // three that mutate: trace and session are Dev only (ServerTier); fire uses QaFireGate (#2265).
         "coords", "drift", "fire", "trace", "session",
         // #2264 objective waypoints, read-only
-        "waypoint"
+        "waypoint",
+        // #2702 dialogue flags (read; set/clear write)
+        "flags"
     );
 
     private SeedSubCommand seedSubCommand;
@@ -46,6 +48,7 @@ public class QuestDebugSubCommand extends BaseSubCommand {
     private QuestFireSubCommand fireSubCommand;
     private QuestTraceSubCommand traceSubCommand;
     private QuestSessionSubCommand sessionSubCommand;
+    private QuestFlagsSubCommand flagsSubCommand;   // #2702
 
     private static final List<String> LOG_LEVELS = Arrays.asList("DEBUG", "INFO", "WARN", "OFF");
 
@@ -60,6 +63,7 @@ public class QuestDebugSubCommand extends BaseSubCommand {
         this.fireSubCommand = new QuestFireSubCommand(plugin);
         this.traceSubCommand = new QuestTraceSubCommand(plugin);
         this.sessionSubCommand = new QuestSessionSubCommand(plugin);
+        this.flagsSubCommand = new QuestFlagsSubCommand(plugin);
     }
 
     /**
@@ -125,6 +129,8 @@ public class QuestDebugSubCommand extends BaseSubCommand {
             case "waypoint":
             case "wp":
                 return executeWaypoint(sender, subArgs);
+            case "flags":
+                return flagsSubCommand.execute(sender, subArgs);
             default:
                 sendErrorMessage(sender, "Unknown debug command: " + subCommand);
                 showUsage(sender);
@@ -149,6 +155,7 @@ public class QuestDebugSubCommand extends BaseSubCommand {
         sendMessage(sender, "&8/quest debug trace <player|off|status> &8- Stream state decisions (Dev)");
         sendMessage(sender, "&8/quest debug session <start|end|status> [player] &8- Bracket a QA run (Dev)");
         sendMessage(sender, "&7/quest debug waypoint <player> &8- Tracked quest, resolved waypoint, distance, style");
+        sendMessage(sender, "&7/quest debug flags <player> <quest> [set|clear <flag>] &8- Dialogue flags (#2702)");
         sendMessage(sender, "&8   coords/drift are read-only and run on any tier. trace/session are Dev only.");
         sendMessage(sender, "&8   fire runs on Dev, and elsewhere only on a target with rvnkcore.qa.subject.");
     }

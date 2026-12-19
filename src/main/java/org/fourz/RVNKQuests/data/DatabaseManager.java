@@ -54,7 +54,8 @@ public class DatabaseManager implements IQuestDatabaseService {
         "quest_leaderboard_entries",
         "quest_leaderboard_cache",
         "quest_repeat_config",
-        "quest_once_rewards"
+        "quest_once_rewards",
+        "quest_player_flags"
     };
 
     private final RVNKQuests plugin;

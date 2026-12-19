@@ -103,6 +103,12 @@ public class RVNKQuests extends JavaPlugin {
     /** Server-wide record of fired once:server rewards (#2268). */
     private org.fourz.RVNKQuests.data.IOnceRewardStore onceRewardStore;
 
+    /** Per-player quest flags with their cache (#2702, NPC_DIALOGUE). */
+    private org.fourz.RVNKQuests.service.PlayerFlagService playerFlags;
+
+    /** NPC_DIALOGUE conversations and /quest say (#2702). Null without the RVNKCore NPC bridge. */
+    private org.fourz.RVNKQuests.dialogue.DialogueService dialogueService;
+
     /** Objective waypoints (#2264): tracked quest, bossbar, compass, trail. */
     private org.fourz.RVNKQuests.waypoint.WaypointService waypointService;
 
@@ -159,6 +165,19 @@ public class RVNKQuests extends JavaPlugin {
                 onceRewardStore = new org.fourz.RVNKQuests.data.OnceRewardYamlStore(
                         new java.io.File(getDataFolder(), "once_rewards.yml"));
             }
+
+            // Per-player quest flags (#2702): SQL table when the database is up, else a file
+            org.fourz.RVNKQuests.data.IPlayerFlagStore flagStore;
+            if (databaseManager.isAvailable()) {
+                flagStore = new org.fourz.RVNKQuests.data.PlayerFlagRepositoryImpl(
+                        databaseManager::getConnection, databaseManager.table("quest_player_flags"),
+                        databaseManager.isMySQL(), databaseManager.getExecutor());
+            } else {
+                flagStore = new org.fourz.RVNKQuests.data.PlayerFlagYamlStore(
+                        new java.io.File(getDataFolder(), "player_flags.yml"));
+            }
+            playerFlags = new org.fourz.RVNKQuests.service.PlayerFlagService(flagStore,
+                    LogManager.getInstance(this, "PlayerFlags")::warning);
 
             // Initialize quest progress service
             questProgressService = new QuestProgressServiceImpl(this, databaseManager);
@@ -433,11 +452,46 @@ public class RVNKQuests extends JavaPlugin {
                 npcLog::debug);
             getServer().getPluginManager().registerEvents(npcCoordinator, this);
             logger.info("NPC bridge listener registered (NPC_INTERACT, TALK_TO, DELIVER, npc_<key>_<context> dialogue)");
+            initDialogue();
         } catch (Throwable t) {
             npcCoordinator = null;
             logger.warning("NPC bridge listener failed to register: " + t.getClass().getSimpleName()
                 + ": " + t.getMessage());
         }
+    }
+
+    /**
+     * NPC_DIALOGUE (#2702): the conversation engine, its opener on the NPC coordinator, the
+     * quit/death/world-change listener, and a 30-second sweep of timed-out sessions.
+     */
+    private void initDialogue() {
+        if (npcCoordinator == null || playerFlags == null) return;
+        try {
+            dialogueService = new org.fourz.RVNKQuests.dialogue.DialogueService(
+                new org.fourz.RVNKQuests.dialogue.BukkitDialogueRuntime(this),
+                new org.fourz.RVNKQuests.dialogue.DialogueSessionManager(), playerFlags);
+            npcCoordinator.setDialogueOpener((player, component, npcName, npcLocation) ->
+                component instanceof org.fourz.RVNKQuests.dialogue.GenericNpcDialogueObjective dialogue
+                    && dialogueService.open(player, dialogue, npcName, npcLocation));
+            getServer().getPluginManager().registerEvents(
+                new org.fourz.RVNKQuests.dialogue.DialogueLifecycleListener(dialogueService), this);
+            getServer().getScheduler().runTaskTimer(this,
+                () -> dialogueService.sessions().sweep(System.currentTimeMillis()), 600L, 600L);
+            logger.info("NPC_DIALOGUE enabled (/quest say)");
+        } catch (Throwable t) {
+            dialogueService = null;
+            logger.warning("NPC_DIALOGUE failed to start: " + t.getClass().getSimpleName() + ": " + t.getMessage());
+        }
+    }
+
+    /** The NPC_DIALOGUE engine (#2702); null without the NPC bridge. */
+    public org.fourz.RVNKQuests.dialogue.DialogueService getDialogueService() {
+        return dialogueService;
+    }
+
+    /** Per-player quest flags (#2702); null before onEnable has run, and in unit tests. */
+    public org.fourz.RVNKQuests.service.PlayerFlagService getPlayerFlags() {
+        return playerFlags;
     }
 
     /**

@@ -39,6 +39,29 @@ final class VaultPayments {
         return response.errorMessage != null ? response.errorMessage : economy.getName() + " refused the payment";
     }
 
+    /** True when the economy says the player has the amount (#2702). */
+    static boolean has(UUID playerId, int amount) {
+        Economy economy = economy();
+        return economy != null && economy.has(Bukkit.getOfflinePlayer(playerId), amount);
+    }
+
+    /**
+     * Withdraws the amount (#2702, a dialogue reply's {@code take.currency}): Vault {@code has}, then
+     * {@code withdrawPlayer}.
+     *
+     * @return null when the money was taken, otherwise the reason why it was not
+     */
+    static String withdraw(UUID playerId, int amount) {
+        Economy economy = economy();
+        if (economy == null) return "No economy is registered with Vault";
+        org.bukkit.OfflinePlayer player = Bukkit.getOfflinePlayer(playerId);
+        if (!economy.has(player, amount)) return "not enough money";
+        EconomyResponse response = economy.withdrawPlayer(player, amount);
+        if (response == null) return economy.getName() + " gave no answer";
+        if (response.transactionSuccess()) return null;
+        return response.errorMessage != null ? response.errorMessage : economy.getName() + " refused the withdrawal";
+    }
+
     /** TokenEconomy, also when another economy registered with a higher priority; else Vault's first choice. */
     private static Economy economy() {
         Collection<RegisteredServiceProvider<Economy>> providers =

@@ -69,6 +69,7 @@ public class QuestCommand extends BaseCommand {
         // Objective waypoints (#2264) — one tracked quest per player
         registerSubCommand("track", new QuestTrackSubCommand(plugin));
         registerSubCommand("guide", new QuestGuideSubCommand(plugin));   // #2591
+        registerSubCommand("say", new QuestSaySubCommand(plugin));       // #2702 NPC_DIALOGUE
 
         // Quest party (#1982) — shared beat advancement
         registerSubCommand("party", new QuestPartySubCommand(plugin));

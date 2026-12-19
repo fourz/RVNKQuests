@@ -63,6 +63,17 @@ CREATE TABLE IF NOT EXISTS quest_once_rewards (
     PRIMARY KEY (quest_id, reward_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Per-player quest flags (#2702, NPC_DIALOGUE; migration V4): one row per player + quest + flag.
+-- A set is INSERT IGNORE, a clear is DELETE. Rows of a quest are deleted when its progress is reset.
+CREATE TABLE IF NOT EXISTS quest_player_flags (
+    player_uuid VARCHAR(36) NOT NULL,
+    quest_id VARCHAR(100) NOT NULL,
+    flag VARCHAR(64) NOT NULL,
+    set_at BIGINT NOT NULL,
+
+    PRIMARY KEY (player_uuid, quest_id, flag)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- ==================== Quest Definition Tables ====================
 
 -- Quest definitions - the template/blueprint for each quest

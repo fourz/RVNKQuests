@@ -80,6 +80,16 @@ public class NpcInteractionCoordinator implements Listener {
         CompletableFuture<Optional<String>> lookup(String npcKey, String context);
     }
 
+    /**
+     * Opens an {@code NPC_DIALOGUE} conversation (#2702). Called on the main thread for a click that
+     * committed no advance, when a dialogue component of the NPC matches the player's state.
+     */
+    @FunctionalInterface
+    public interface DialogueOpener {
+        /** @return true when a conversation opened (the click then sends no other line) */
+        boolean open(Player player, NpcDialogueComponent component, String npcName, org.bukkit.Location npcLocation);
+    }
+
     /** One advance a component started for a click. */
     private record Claim(NpcQuestComponent component, QuestState target, CompletableFuture<Boolean> advance) {}
 
@@ -96,6 +106,9 @@ public class NpcInteractionCoordinator implements Listener {
 
     /** The first DELIVER wrong-item line per click (#2390). Main thread only. */
     private final Map<RvnkNpcInteractEvent, String> wrongItem = new IdentityHashMap<>();
+
+    /** Set by the plugin once the dialogue engine is up (#2702); null = no conversations. */
+    private volatile DialogueOpener dialogueOpener;
 
     private final AtomicBoolean validationScheduled = new AtomicBoolean(false);
     private final AtomicBoolean unavailableWarned = new AtomicBoolean(false);
@@ -123,6 +136,11 @@ public class NpcInteractionCoordinator implements Listener {
         this.delayedTask = delayedTask;
         this.warn = warn != null ? warn : msg -> { };
         this.debug = debug != null ? debug : msg -> { };
+    }
+
+    /** Wires the dialogue engine in (#2702). Null turns conversations off. */
+    public void setDialogueOpener(DialogueOpener opener) {
+        this.dialogueOpener = opener;
     }
 
     // ==================== Claims (called by components) ====================
@@ -180,8 +198,12 @@ public class NpcInteractionCoordinator implements Listener {
 
         RvnkNpcInteractEvent.ClickType click = event.getClickType();
         String npcName = event.getNpcName();
+        org.bukkit.Location npcLocation = event.getLocation();
 
         if (claims == null || claims.isEmpty()) {
+            // #2702: no advance, so the click may open a conversation. It replaces the fallback,
+            // locked, idle and wrong-item lines: one click, one voice.
+            if (openDialogue(player, key, npcName, click, npcLocation)) return;
             if (wrongItemLine != null) {
                 sayWrongItem(player, key, npcName, wrongItemLine);
                 return;
@@ -193,6 +215,8 @@ public class NpcInteractionCoordinator implements Listener {
         CompletableFuture<?>[] futures = claims.stream().map(Claim::advance).toArray(CompletableFuture[]::new);
         CompletableFuture.allOf(futures).handle((v, ex) -> null).thenRun(() -> mainThread.execute(() -> {
             DialogueContext context = contextFromClaims(player, claims);
+            // A committed advance speaks its line and opens nothing; the player clicks again to talk.
+            if (context == null && openDialogue(player, key, npcName, click, npcLocation)) return;
             if (context == null && wrongItemLine != null) {
                 sayWrongItem(player, key, npcName, wrongItemLine);
                 return;
@@ -202,6 +226,63 @@ public class NpcInteractionCoordinator implements Listener {
             }
             speakResolved(player, key, npcName, click, context);
         }));
+    }
+
+    /** Opens the matching conversation, if any. Main thread. */
+    private boolean openDialogue(Player player, String key, String npcName, RvnkNpcInteractEvent.ClickType click,
+                                 org.bukkit.Location npcLocation) {
+        DialogueOpener opener = dialogueOpener;
+        if (opener == null) return false;
+        NpcDialogueComponent component = findDialogue(player, key, click);
+        if (component == null) return false;
+        try {
+            return opener.open(player, component, npcName, npcLocation);
+        } catch (RuntimeException e) {
+            warn.accept("NPC dialogue on '" + key + "' failed to open for " + player.getName() + ": " + e);
+            return false;
+        }
+    }
+
+    /**
+     * The {@code NPC_DIALOGUE} component this click opens (#2702), or null: one whose key and click
+     * match, whose state is the player's current state of its quest, and whose {@code requires_path}
+     * (if any) is the player's path. When two quests both qualify, the quest in the higher state wins,
+     * then the lower quest id (decision 3: pick one; preflight warns about shared keys).
+     */
+    NpcDialogueComponent findDialogue(Player player, String key, RvnkNpcInteractEvent.ClickType click) {
+        NpcDialogueComponent best = null;
+        int bestRank = -1;
+        String bestQuest = null;
+        for (NpcQuestComponent component : safeComponents()) {
+            if (!(component instanceof NpcDialogueComponent dialogue)) continue;
+            if (!dialogue.hasValidKey() || !NpcKeyRules.matches(dialogue.getNpcKey(), key)) continue;
+            if (!dialogue.acceptsClick(click)) continue;
+            DataDrivenQuest quest = dialogue.getQuest();
+            if (quest == null) continue;
+            QuestState state = quest.getStateForPlayer(player);
+            if (state == null || state != dialogue.getRequiredState()) continue;
+            String path = dialogue.getRequiresPath();
+            if (path != null && !path.equals(quest.getPathChoiceCached(player))) continue;
+            int rank = progressRank(state);
+            String questId = quest.getId() == null ? "" : quest.getId();
+            if (best == null || rank > bestRank || (rank == bestRank && questId.compareTo(bestQuest) < 0)) {
+                best = dialogue;
+                bestRank = rank;
+                bestQuest = questId;
+            }
+        }
+        return best;
+    }
+
+    private static int progressRank(QuestState state) {
+        return switch (state) {
+            case NOT_STARTED -> 0;
+            case TRIGGER_FOUND -> 1;
+            case QUEST_ACTIVE -> 2;
+            case OBJECTIVE_FOUND -> 3;
+            case COMPLETED -> 4;
+            case ABANDONED, PAUSED -> -1;
+        };
     }
 
     /**
@@ -387,7 +468,7 @@ public class NpcInteractionCoordinator implements Listener {
     }
 
     /** {@code <NPC name>: <line>}, with {@code &} colour codes in the lore text honoured. */
-    static String formatLine(String npcName, String key, String line) {
+    public static String formatLine(String npcName, String key, String line) {
         String name = npcName == null || npcName.isBlank() ? key : ChatColor.stripColor(npcName);
         return ChatColor.YELLOW + name + ChatColor.GRAY + ": " + ChatColor.WHITE
             + ChatColor.translateAlternateColorCodes('&', line);
@@ -436,7 +517,7 @@ public class NpcInteractionCoordinator implements Listener {
             if (c.getQuest() != null) quests.add(c.getQuest().getId());
         }
         return "NPC service unavailable (RVNKCore has no NPC provider - is Citizens installed?): "
-            + components.size() + " NPC_INTERACT/TALK_TO/DELIVER component(s) in quest(s) "
+            + components.size() + " NPC_INTERACT/TALK_TO/DELIVER/NPC_DIALOGUE component(s) in quest(s) "
             + String.join(", ", quests) + " cannot fire until it is";
     }
 

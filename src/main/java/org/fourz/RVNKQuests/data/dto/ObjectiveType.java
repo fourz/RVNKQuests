@@ -116,6 +116,13 @@ public enum ObjectiveType {
     SKYSTACK_DESCEND,
 
     /**
+     * A conversation with an RVNK-keyed NPC (#2702): NPC lines and clickable replies, chosen with
+     * {@code /quest say}. A reply can branch the quest, set or clear per-player flags, give and take.
+     * Config: npc_key, start, nodes (see docs/design/npc-dialogue.md). Opened by the NPC coordinator.
+     */
+    NPC_DIALOGUE,
+
+    /**
      * Custom objective with plugin-defined behavior.
      * Target: Custom identifier
      */

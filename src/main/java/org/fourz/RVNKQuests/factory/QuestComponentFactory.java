@@ -176,7 +176,7 @@ public class QuestComponentFactory {
                 } catch (IllegalArgumentException e) {
                     return "Unknown objective type: " + objectiveTypeStr;
                 }
-                return npcKeyProblem(newObjectiveListener(type, config));
+                return npcKeyProblem(newObjectiveListener(componentId, type, config));
             }
         } catch (Exception e) {
             return e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
@@ -313,14 +313,14 @@ public class QuestComponentFactory {
             return null;
         }
 
-        Listener listener = newObjectiveListener(type, config);
+        Listener listener = newObjectiveListener(componentId, type, config);
         if (listener == null) {
             logger.debug("Objective type " + type + " not yet implemented for component " + componentId);
         }
         return listener;
     }
 
-    private Listener newObjectiveListener(ObjectiveType type, Map<String, Object> config) {
+    private Listener newObjectiveListener(String componentId, ObjectiveType type, Map<String, Object> config) {
         return switch (type) {
             case KILL -> new GenericKillObjective(plugin, quest, config);
             case REACH -> new GenericReachObjective(plugin, quest, config);
@@ -355,8 +355,26 @@ public class QuestComponentFactory {
             case SKYSTACK_DESCEND -> skyStackActive("SKYSTACK_DESCEND")
                 ? new org.fourz.RVNKQuests.skystack.GenericSkyStackObjective(plugin, quest, config,
                     org.fourz.RVNKQuests.skystack.SkyStackTraverseEvent.Direction.DESCEND) : null;
+            // #2702: a conversation, opened by the NPC coordinator and played with /quest say.
+            case NPC_DIALOGUE -> npcApiPresent("NPC_DIALOGUE")
+                ? new org.fourz.RVNKQuests.dialogue.GenericNpcDialogueObjective(plugin, quest, componentId, config)
+                : null;
             default -> null;
         };
+    }
+
+    /**
+     * The cached live component with this id, or null when it was not built (#2702: a dialogue
+     * session holds the component id and looks the component up again on each say).
+     */
+    public Listener getCachedComponent(String componentId) {
+        if (componentId == null) return null;
+        Listener exact = componentCache.get(componentId);
+        if (exact != null) return exact;
+        for (Map.Entry<String, Listener> e : componentCache.entrySet()) {
+            if (e.getKey().equalsIgnoreCase(componentId)) return e.getValue();
+        }
+        return null;
     }
 
     /** False, with a warning naming the quest, when RVNKCore has no dungeon contract (pre-1.5.112). */

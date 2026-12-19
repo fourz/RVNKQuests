@@ -840,6 +840,12 @@ are read from the item's PersistentDataContainer by key, so RVNKQuests needs no 
 this. If the player moves the item between the click and the commit, the same number of matching
 items is taken from the rest of the inventory; if too few are left, a warning is logged.
 
+### NPC_DIALOGUE
+
+*(1.1.94, #2702)* A conversation with the NPC with this RVNK key: NPC lines and clickable replies,
+chosen with `/quest say`. A reply can branch the quest, set or clear per-player flags, give and take.
+Full reference: section 13, [NPC conversations with choices](#npc-conversations-with-choices-npc_dialogue-1194-2702).
+
 ### BLOCK_STATE
 
 *(1.1.80, #2389)* Completes when **every** block check matches at the same time. Built for lever
@@ -1612,20 +1618,74 @@ prerequisite read that fails. The locked line is per NPC key, not per quest: one
 quests plays one `npc_<key>_locked` line. Give the gated quest its own NPC key; on an NPC that the
 prerequisite quest also uses, that quest's own `offer`/`active`/`done` line outranks `locked`.
 
-### NPC conversations with choices: `NPC_DIALOGUE` (design, not built; #2594)
+### NPC conversations with choices: `NPC_DIALOGUE` (1.1.94, #2702)
 
-Not in the code yet. The design is in [`design/npc-dialogue.md`](design/npc-dialogue.md), for
-Derek's review; the build is fourz/Ravenkaft-Dev#2702. In short:
+The design, with Derek's five decisions (section 10), is [`design/npc-dialogue.md`](design/npc-dialogue.md).
+The Dev demo is `quests/qa2702_dialogue.yml` (NPC `gloam_misprint`, Gloamwick).
 
-- An `NPC_DIALOGUE` objective holds `nodes` of NPC lines and up to 6 clickable replies, written
-  inside the quest YAML.
-- A click runs `/quest say <id> <step>`. The QA bot types `/quest say <id>`.
-- A reply can advance the state (forward only), set `path_choice`, set or clear per-player flags,
-  give rewards (the `on_advance` shape) and take items or currency. It can be hidden behind
-  `has_item`, `has_discovery`, `has_flag`, `quest_done` or `path`.
-- Flags go in a new table, `quest_player_flags`.
-- When no advance commits on a click, an open dialogue replaces the `active` / `locked` / `idle`
-  line. When an advance commits, its line plays and the dialogue opens on the next click.
+- An `NPC_DIALOGUE` objective holds `nodes`: NPC lines (`npc:`, max 4) and up to 6 clickable replies
+  (`options:`), written inside the quest YAML. It has no event handler; the NPC coordinator opens it.
+- **Opening.** When a click commits an advance, its line plays and nothing opens; the player clicks
+  again to talk. When no advance commits, a conversation whose component state is the player's current
+  state (and whose `requires_path` matches) opens and replaces the `active` / `locked` / `idle` /
+  `wrong_item_message` line. Two quests with a conversation on one NPC: the higher state wins, then
+  the lower quest id; preflight warns.
+- **Choosing.** A reply line runs `/quest say <id> <step>`. A player may type `/quest say <id>` or
+  `/quest say <n>` (the n-th numbered line). Bare `/quest say` shows the node again. Console:
+  `/quest say <id> <step> --as <player>` (`rvnkquests.admin` and the `/quest debug fire` tier gate).
+  `rvnkquests.say` is default true.
+- **Refusals** (first failing check wins, nothing changes): `You are not in a conversation.` (none, or
+  timed out after `timeout_seconds`, default 120) - `The conversation has ended.` (the quest moved on,
+  or was reloaded without the component) - `You are too far from <NPC>.` (`max_distance`, default 8,
+  `0` = off; same world) - `One moment...` (a choice is still applying) - `That choice is no longer
+  open.` (old step, forged id, id of another node, or an `if` that fails now) - `You do not have what
+  that needs.` (the `take` cannot be paid). A choice within 500 ms of the last is ignored silently.
+- **Conditions** (`if:`, all must hold): `has_item` / `lacks_item` (`DeliverItemMatch` keys +
+  `amount`), `has_discovery: <lore id>`, `has_flag` / `lacks_flag: <flag>` or `<quest>:<flag>`,
+  `quest_done: <quest>`, `path: <PATH>`. A failed reply is hidden, or shown grey with `locked_text`.
+  A reply whose `take` cannot be paid counts as failed.
+- **Effects.** No `advance_state`: take, `sets_path`, `set_flag` / `clear_flag`, `give`, then `goto`
+  or close. With `advance_state` (forward only; under `NOT_STARTED` only `TRIGGER_FOUND` /
+  `QUEST_ACTIVE`): `sets_path` first, then the advance; only if it commits: take, flags, give, `goto`.
+  A refused advance takes and gives nothing and closes with `Nothing happens.` A `give` on a reply
+  with no advance gives once per quest run (hidden flag `~gave.<component>.<option>`).
+  `take.currency` withdraws through Vault; with no economy the reply is hidden.
+- **Flags** live in `quest_player_flags` (YAML mode: `player_flags.yml`). They clear when the quest is
+  reset, abandoned or repeated. `/quest progress <quest>` shows `Path:` and `Flags:` lines; admins use
+  `/quest debug flags <player> <quest> [set|clear <flag>]`.
+- **Validation.** Structural errors (bad `start`/`goto`, `goto` + `end`, bad or duplicate ids, ids that
+  read as booleans, bad `advance_state`, bad conditions, another quest's flag in `set_flag`, bad
+  `take`) fail construction: `quest validate` INVALID, `quest component add` refuses. Unknown keys and
+  size limits warn. `/quest debug preflight` adds: the NPC key check, one state only (BLOCKER),
+  unreachable nodes, loops with no way out, all-conditional nodes, unloaded quests in conditions,
+  `has_discovery` entries missing in RVNKLore, currency with no economy (BLOCKER), and a shared NPC key.
+
+```yaml
+talk_misprint:
+  objective_type: NPC_DIALOGUE
+  npc_key: gloam_misprint
+  start: greet
+  nodes:
+    greet:
+      npc: ["You are here about the lamps?"]
+      options:
+      - {id: lamps, text: "Why are the lamps dark?", goto: lamps}
+      - {id: bye, text: "Never mind.", end: true}
+    lamps:
+      npc: ["Four measures of glowdust would wake them."]
+      options:
+      - id: relight
+        text: "Here is the glowdust."
+        if: [{has_item: {item_type: GLOWSTONE_DUST, amount: 4}}]
+        locked_text: "(You need 4 glowstone dust.)"
+        take: {items: [{item_type: GLOWSTONE_DUST, amount: 4}]}
+        sets_path: KEEPER
+        advance_state: COMPLETED
+        give: [{reward_id: keeper_xp, type: EXPERIENCE, value: points, amount: 100}]
+        goto: end_keeper
+    end_keeper:
+      npc: ["The lamps wake, one by one."]
+```
 
 ### PlaceholderAPI expansion `%rvnkquests_*%` (#2214)
 
