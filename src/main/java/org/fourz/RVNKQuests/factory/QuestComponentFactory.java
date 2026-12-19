@@ -296,6 +296,11 @@ public class QuestComponentFactory {
             case DUNGEON_LEAVE -> dungeonApiPresent("DUNGEON_LEAVE")
                 ? new org.fourz.RVNKQuests.dungeon.GenericDungeonTrigger(plugin, quest, config,
                     org.fourz.RVNKQuests.dungeon.GenericDungeonTrigger.Mode.LEAVE) : null;
+            // #2703: WorldGuard region entry through RVNKCore's IRegionService (WorldGuard stays a
+            // soft dependency of RVNKCore; RVNKQuests never names it).
+            case REGION_ENTER -> regionApiPresent("REGION_ENTER")
+                ? new org.fourz.RVNKQuests.region.GenericRegionEnterComponent(plugin, quest, config,
+                    org.fourz.RVNKQuests.region.GenericRegionEnterComponent.Mode.TRIGGER) : null;
         };
     }
 
@@ -334,6 +339,9 @@ public class QuestComponentFactory {
                 ? new org.fourz.RVNKQuests.objective.generic.GenericDeliverObjective(plugin, quest, config) : null;
             case DUNGEON_CLEAR -> dungeonApiPresent("DUNGEON_CLEAR")
                 ? new org.fourz.RVNKQuests.dungeon.GenericDungeonClearObjective(plugin, quest, config) : null;
+            case REGION_ENTER -> regionApiPresent("REGION_ENTER")
+                ? new org.fourz.RVNKQuests.region.GenericRegionEnterComponent(plugin, quest, config,
+                    org.fourz.RVNKQuests.region.GenericRegionEnterComponent.Mode.OBJECTIVE) : null;
             default -> null;
         };
     }
@@ -346,6 +354,26 @@ public class QuestComponentFactory {
         logger.warning("Quest '" + quest.getId() + "': " + typeName + " needs RVNKCore 1.5.112-alpha or newer"
             + " (dungeon contract) - component skipped");
         return false;
+    }
+
+    /**
+     * False, with a warning naming the quest, when RVNKCore has no region tool (pre-1.5.100) or the
+     * tool has no WorldGuard behind it. RVNKCore picks its region provider once, at its own enable,
+     * so a service that is unavailable now stays unavailable until a restart.
+     */
+    private boolean regionApiPresent(String typeName) {
+        if (!org.fourz.RVNKQuests.region.RegionApi.isPresent()) {
+            logger.warning("Quest '" + quest.getId() + "': " + typeName + " needs RVNKCore 1.5.100-alpha or newer"
+                + " (region tool) - component skipped");
+            return false;
+        }
+        String reason = org.fourz.RVNKQuests.region.RegionLookup.reason();
+        if (!reason.isEmpty()) {
+            logger.warning("Quest '" + quest.getId() + "': " + typeName + " disabled - " + reason
+                + " - component skipped");
+            return false;
+        }
+        return true;
     }
 
     /** False, with a warning naming the quest, when RVNKCore has no NPC bridge (pre-1.5.99). */

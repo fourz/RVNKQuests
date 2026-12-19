@@ -410,6 +410,45 @@ the quest still loads. `/quest component add` rejects it. A few seconds after qu
 NPC key is checked against RVNKCore's `INpcService`: a key no NPC carries gets a warning naming the
 quest. With no NPC provider (no Citizens), one warning is logged instead of one per component.
 
+### REGION_ENTER
+
+*(1.1.92, #2703)* Player steps into a **WorldGuard region**. RVNKQuests reads the region through
+RVNKCore's `IRegionService` (RVNKCore 1.5.100-alpha+) and never names WorldGuard itself, so
+WorldGuard stays a soft dependency. The same type works as an objective (`objective_type:
+REGION_ENTER`); only the default states differ.
+
+```yaml
+trig_gate:
+  type: REGION_ENTER
+  region: lanternfall_gate
+  world: world
+  advance_state: QUEST_ACTIVE
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `region` | String | **Required.** WorldGuard region id. Any case; WorldGuard stores ids lower-case. |
+| `world` | String | **Required.** The world the region is in. |
+| `required_state` | String | Default `NOT_STARTED` (trigger) or `QUEST_ACTIVE` (objective). The `state_mapping` bucket overrides it (#1764). |
+| `advance_state` | String | Default `TRIGGER_FOUND` (trigger) or `OBJECTIVE_FOUND` (objective). |
+| `description`, `advance_message`, `on_advance`, `waypoint` | | As for every component. |
+
+- **Inside, not crossing.** It fires on the first block step or teleport that ends inside the
+  region while the player is in `required_state`. A player who already stands inside when the state
+  arrives fires on the next step. A refused advance (prerequisite gate) re-arms after 10 seconds, or
+  at once when the player leaves the region, as `LOCATION_PROXIMITY` does (#1938).
+- **Box.** The region's box is read from `IRegionService.info` and kept for 30 seconds, so a
+  `/rvnk region define` that moves the region is picked up without a reload. A polygon region is
+  matched on its bounding box. The global region has no box and never fires.
+- **No WorldGuard.** The factory skips the component with a warning naming the quest (`REGION_ENTER
+  disabled - WorldGuard not installed`), like the dungeon components. A region that is not defined
+  leaves the component inert and logs one warning.
+- **Preflight** (`/quest debug preflight <id>`) reports a blocker when the region is not defined:
+  `REGION_ENTER region 'x' is not defined in 'world' - /rvnk region define ...`.
+
+Define a region from the console with RVNKCore (no WorldEdit selection needed):
+`rvnk region define <id> <world> <x1> <y1> <z1> <x2> <y2> <z2> [flag=value ...]`.
+
 ---
 
 ## 5. Objective Types
@@ -890,6 +929,37 @@ Rewards are defined in `quest_definition_rewards`. The engine delivers all rewar
 Double reward delivery is prevented by the state machine: completion side effects run once, on the
 commit to `COMPLETED`, and a second advance to `COMPLETED` is refused. (`quest_rewards_claimed` has a
 unique key on `(player_uuid, quest_id, reward_id)`, but completion delivery does not consult it.)
+
+### REGION_FLAG — set a WorldGuard flag (1.1.92, #2703)
+
+Sets or clears one flag on a WorldGuard region, through RVNKCore's `IRegionService`: open a gate
+area (`entry allow`), stop mob spawning (`mob-spawning deny`). It changes the world for everyone,
+so pair it with `once: server` when only the first completion should write it. It also works in
+`on_advance`, to set the flag when a beat commits rather than at completion.
+
+```yaml
+rewards:
+  open_gate:
+    type: REGION_FLAG
+    value: lanternfall_gate      # region id
+    once: server
+    metadata:
+      world: world
+      flag: mob-spawning
+      flag_value: deny           # "clear" removes the flag
+```
+
+| Field | Description |
+|---|---|
+| `value` | **Required.** Region id. |
+| `metadata.world` | **Required.** World of the region. |
+| `metadata.flag` | **Required.** WorldGuard flag name, e.g. `entry`, `mob-spawning`, `greeting`. |
+| `metadata.flag_value` | **Required.** Raw WorldGuard value (`allow`, `deny`, text), or `clear` to remove the flag. |
+
+The write runs on the main thread. It does not need the player online. Failures are reported, not
+thrown: `NO_FLAG_VALUE`, `REGION_UNAVAILABLE` (no WorldGuard), `REGION_FLAG_FAILED` (WorldGuard
+refused, for example an unknown region or flag). Preflight checks that the region exists and the
+flag is registered. Read the result with `rvnk region info <id> <world>`.
 
 ### once: server — run-once world rewards (1.1.69, #2268)
 

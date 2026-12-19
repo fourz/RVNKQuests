@@ -98,6 +98,12 @@ public enum ObjectiveType {
     BLOCK_STATE,
 
     /**
+     * Step into a WorldGuard region (#2703); the objective form of the REGION_ENTER trigger.
+     * Config: region, world. Needs RVNKCore 1.5.100-alpha+ and WorldGuard.
+     */
+    REGION_ENTER,
+
+    /**
      * Custom objective with plugin-defined behavior.
      * Target: Custom identifier
      */

@@ -1,0 +1,53 @@
+quest_id: qa2701_region
+name: QA Lanternfall Gate
+description: Dev QA only (#2703) - do not deploy to Event or production. Step through the marked
+  gate at Lanternfall, then into the yard behind it. Completing the quest stops mob spawning in
+  the gate region.
+repeatable: true
+cooldown_minutes: 0
+metadata:
+  # Dev QA fixture for #2703 (REGION_ENTER trigger + objective, REGION_FLAG reward), world `world`
+  # at Shadowrealm Lanternfall (about 450 68 740). Re-run with /quest reset.
+  # Console setup, before the run (RVNKCore region tool; WorldGuard on Dev):
+  #   rvnk region define qa2701_gate world 444 40 734 452 140 746
+  #   rvnk region define qa2701_yard world 453 40 734 460 140 746
+  #   rvnk region flag qa2701_gate world mob-spawning clear
+  #   quest import qa2701_region
+  #   quest reset qa2701_region wizardofire
+  # Steps:
+  #   trig_gate  a step into qa2701_gate starts the quest (QUEST_ACTIVE)
+  #   obj_yard   a step into qa2701_yard completes it; the reward sets mob-spawning deny on qa2701_gate
+  # Proof: `rvnk region info qa2701_gate world` lists mob-spawning DENY after the run.
+  # Clean up: rvnk region remove qa2701_gate world / rvnk region remove qa2701_yard world
+  required_worlds:
+  - world
+  components:
+    trig_gate:
+      type: REGION_ENTER
+      region: qa2701_gate
+      world: world
+      required_state: NOT_STARTED
+      advance_state: QUEST_ACTIVE
+      description: Step through the Lanternfall gate
+      advance_message: "&7QA #2703: &fgate region entered - walk on into the yard."
+    obj_yard:
+      objective_type: REGION_ENTER
+      region: qa2701_yard
+      world: world
+      required_state: QUEST_ACTIVE
+      advance_state: COMPLETED
+      description: Walk into the yard behind the gate
+      advance_message: "&7QA #2703: &fyard region entered - quest complete."
+  state_mapping:
+    NOT_STARTED:
+    - trig_gate
+    QUEST_ACTIVE:
+    - obj_yard
+rewards:
+  qa2701_gate_flag:
+    type: REGION_FLAG
+    value: qa2701_gate
+    metadata:
+      world: world
+      flag: mob-spawning
+      flag_value: deny
