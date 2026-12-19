@@ -135,6 +135,16 @@ public class DataDrivenQuest extends AbstractQuest {
         return List.of();
     }
 
+    /** The component id a live listener was built for, or null (#2702). */
+    public String componentIdOf(Listener component) {
+        return componentFactory.componentIdOf(component);
+    }
+
+    /** The live component built for this id, or null (#2702). */
+    public Listener getComponent(String componentId) {
+        return componentFactory.getCachedComponent(componentId);
+    }
+
     /**
      * The commit hook for a live component listener, or null when it has no {@code on_advance}
      * (#2267). Components pass it to

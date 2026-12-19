@@ -112,31 +112,55 @@ public class QuestPreflightSubCommand extends BaseSubCommand {
         List<Finding> findings = new ArrayList<>();
         Map<String, Object> metadata = quest.getDefinition().metadata();
 
-        checkComponents(metadata, findings, allowLoad);
+        // Checks that need an asynchronous lookup (RVNKLore for NPC_DIALOGUE has_discovery, #2702)
+        // return their findings here; they join the report with the rewards.
+        List<java.util.concurrent.CompletableFuture<List<Finding>>> deferred = new ArrayList<>();
+        checkComponents(quest.getId(), metadata, findings, allowLoad, deferred);
         checkStateMapping(metadata, findings);
         checkPrerequisites(quest, findings);
 
         // Rewards come from the repository asynchronously; render the whole report once they land so
         // the output is not interleaved across ticks.
         IQuestRepository repo = plugin.getQuestRepository();
+        java.util.concurrent.CompletableFuture<Void> late = java.util.concurrent.CompletableFuture
+            .allOf(deferred.toArray(java.util.concurrent.CompletableFuture[]::new)).handle((v, ex) -> null);
         if (repo == null) {
             findings.add(new Finding(Severity.WARNING, "rewards", "repository unavailable - not checked"));
-            report(sender, questId, findings);
+            late.thenRun(() -> Bukkit.getScheduler().runTask(plugin, () -> {
+                addDeferred(deferred, findings);
+                report(sender, questId, findings);
+            }));
             return true;
         }
 
         repo.findRewards(questId)
-            .thenAccept(rewards -> {
-                checkRewards(rewards, findings);
-                Bukkit.getScheduler().runTask(plugin, () -> report(sender, questId, findings));
-            })
-            .exceptionally(ex -> {
-                findings.add(new Finding(Severity.WARNING, "rewards", "lookup failed: " + ex));
-                Bukkit.getScheduler().runTask(plugin, () -> report(sender, questId, findings));
+            .handle((rewards, ex) -> {
+                if (ex != null) {
+                    findings.add(new Finding(Severity.WARNING, "rewards", "lookup failed: " + ex));
+                } else {
+                    checkRewards(rewards, findings);
+                }
                 return null;
-            });
+            })
+            .thenCombine(late, (a, b) -> null)
+            .thenRun(() -> Bukkit.getScheduler().runTask(plugin, () -> {
+                addDeferred(deferred, findings);
+                report(sender, questId, findings);
+            }));
 
         return true;
+    }
+
+    /** Appends the findings of the asynchronous checks; a failed one adds a warning. Main thread. */
+    private static void addDeferred(List<java.util.concurrent.CompletableFuture<List<Finding>>> deferred,
+                                    List<Finding> findings) {
+        for (var f : deferred) {
+            try {
+                findings.addAll(f.getNow(List.of()));
+            } catch (RuntimeException e) {
+                findings.add(new Finding(Severity.WARNING, "lookup", "failed: " + e.getMessage()));
+            }
+        }
     }
 
     // ── Components ──────────────────────────────────────────────────────────────
@@ -149,7 +173,8 @@ public class QuestPreflightSubCommand extends BaseSubCommand {
         return false;
     }
 
-    private void checkComponents(Map<String, Object> metadata, List<Finding> findings, boolean allowLoad) {
+    private void checkComponents(String questId, Map<String, Object> metadata, List<Finding> findings, boolean allowLoad,
+                                 List<java.util.concurrent.CompletableFuture<List<Finding>>> deferred) {
         // Declared worlds (#1876) — needed to tell an authoring gap from a runtime failure below.
         java.util.Set<String> declared =
                 org.fourz.RVNKQuests.quest.QuestWorldRequirements.declared(metadata);
@@ -168,6 +193,10 @@ public class QuestPreflightSubCommand extends BaseSubCommand {
                 continue;
             }
             checkComponent(id, config, findings, allowLoad, declared);
+            String kind = str(config.get("objective_type"));
+            if ("NPC_DIALOGUE".equalsIgnoreCase(kind)) {
+                checkDialogue(questId, id, config, metadata, findings, deferred);
+            }
         }
 
         // Declared-but-unused costs memory: a declared world is activated whether anything uses it.
@@ -184,7 +213,7 @@ public class QuestPreflightSubCommand extends BaseSubCommand {
         String kindForNpc = str(config.get("type"));
         if (kindForNpc == null) kindForNpc = str(config.get("objective_type"));
         if ("NPC_INTERACT".equalsIgnoreCase(kindForNpc) || "TALK_TO".equalsIgnoreCase(kindForNpc)
-                || "DELIVER".equalsIgnoreCase(kindForNpc)) {
+                || "DELIVER".equalsIgnoreCase(kindForNpc) || "NPC_DIALOGUE".equalsIgnoreCase(kindForNpc)) {
             checkNpcComponent(id, kindForNpc, config, findings);
             return;
         }
@@ -502,6 +531,101 @@ public class QuestPreflightSubCommand extends BaseSubCommand {
      * NPC_INTERACT / TALK_TO (#2214): the key must be well-formed and carried by an NPC. Runs on
      * the command thread (main), which is where INpcService lookups must happen.
      */
+    /**
+     * #2702: the conversation's own checks (design 6.2) - one state only, reachable nodes, a way out,
+     * named quests loaded, an economy for currency, one conversation per NPC, and the lore entries
+     * every {@code has_discovery} names (looked up in RVNKLore, so deferred).
+     */
+    private void checkDialogue(String questId, String id, Map<?, ?> config, Map<String, Object> metadata,
+                               List<Finding> findings,
+                               List<java.util.concurrent.CompletableFuture<List<Finding>>> deferred) {
+        Map<?, ?> mapping = metadata.get("state_mapping") instanceof Map<?, ?> m ? m : Map.of();
+        List<org.fourz.RVNKQuests.dialogue.DialoguePreflight.Finding> result =
+            org.fourz.RVNKQuests.dialogue.DialoguePreflight.check(questId, id, config, mapping,
+                new org.fourz.RVNKQuests.dialogue.DialoguePreflight.Lookups() {
+                    @Override
+                    public boolean questLoaded(String other) {
+                        return plugin.getQuestManager().getQuest(other).isPresent();
+                    }
+
+                    @Override
+                    public List<String> otherDialogueQuests(String npcKey) {
+                        return dialogueQuestsOn(npcKey, questId);
+                    }
+
+                    @Override
+                    public boolean economyAvailable() {
+                        return org.fourz.RVNKQuests.service.reward.EconomyAccess.isAvailable();
+                    }
+                });
+        for (var f : result) {
+            Severity sev = switch (f.level()) {
+                case BLOCKER -> Severity.BLOCKER;
+                case WARNING -> Severity.WARNING;
+                case OK -> Severity.OK;
+            };
+            findings.add(new Finding(sev, id, f.detail()));
+        }
+
+        QuestState state = QuestState.QUEST_ACTIVE;
+        List<String> buckets = new ArrayList<>();
+        for (Map.Entry<?, ?> e : mapping.entrySet()) {
+            if (e.getValue() instanceof List<?> list && list.stream().anyMatch(i -> id.equals(String.valueOf(i)))) {
+                buckets.add(String.valueOf(e.getKey()));
+            }
+        }
+        if (!buckets.isEmpty() && isValidState(buckets.get(0))) {
+            state = QuestState.valueOf(buckets.get(0).toUpperCase(Locale.ROOT));
+        }
+        for (String loreId : org.fourz.RVNKQuests.dialogue.DialoguePreflight.loreIds(config, state)) {
+            deferred.add(loreCheck(id, loreId));
+        }
+    }
+
+    /** Quests other than {@code questId} with an NPC_DIALOGUE on the key. */
+    private List<String> dialogueQuestsOn(String npcKey, String questId) {
+        List<String> out = new ArrayList<>();
+        for (Quest q : plugin.getQuestManager().getAllQuests()) {
+            if (q.getId().equals(questId) || !(q instanceof DataDrivenQuest dq)) continue;
+            Object comps = dq.getDefinition().metadata().get("components");
+            if (!(comps instanceof Map<?, ?> components)) continue;
+            for (Object c : components.values()) {
+                if (c instanceof Map<?, ?> cfg && "NPC_DIALOGUE".equalsIgnoreCase(str(cfg.get("objective_type")))
+                        && org.fourz.RVNKQuests.npc.NpcKeyRules.matches(npcKey, str(cfg.get("npc_key")))) {
+                    out.add(q.getId());
+                    break;
+                }
+            }
+        }
+        return out;
+    }
+
+    /** has_discovery: the lore entry must exist in RVNKLore (by entry UUID, else by name). */
+    private java.util.concurrent.CompletableFuture<List<Finding>> loreCheck(String id, String loreId) {
+        org.fourz.RVNKQuests.integration.ILoreIntegration lore = plugin.getLoreIntegration();
+        if (lore == null || !lore.isLoreAvailable()) {
+            return java.util.concurrent.CompletableFuture.completedFuture(List.of(new Finding(Severity.UNVERIFIED, id,
+                    "has_discovery '" + loreId + "' - RVNKLore not available, entry unchecked")));
+        }
+        java.util.concurrent.CompletableFuture<? extends Optional<?>> lookup;
+        try {
+            java.util.UUID uuid = java.util.UUID.fromString(loreId);
+            lookup = lore.getLoreById(uuid);
+        } catch (IllegalArgumentException notUuid) {
+            lookup = lore.getLoreByName(loreId);
+        }
+        return lookup.handle((found, ex) -> {
+            if (ex != null) {
+                return List.of(new Finding(Severity.UNVERIFIED, id, "has_discovery '" + loreId + "' - lookup failed: "
+                        + ex.getMessage()));
+            }
+            return List.of(found != null && found.isPresent()
+                    ? new Finding(Severity.OK, id, "has_discovery '" + loreId + "' found in RVNKLore")
+                    : new Finding(Severity.WARNING, id, "has_discovery '" + loreId
+                        + "' is not an RVNKLore entry - that reply never shows"));
+        });
+    }
+
     /** #2371: the named dungeon must exist on this server, and the RVNKCore contract must be present. */
     private void checkDungeon(String id, String kind, String dungeon, List<Finding> findings) {
         if (dungeon == null || dungeon.isBlank()) {

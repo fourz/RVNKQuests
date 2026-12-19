@@ -9,9 +9,11 @@ import org.fourz.RVNKQuests.data.dto.QuestProgressDTO;
 import org.fourz.RVNKQuests.quest.Quest;
 import org.fourz.RVNKQuests.quest.QuestState;
 import org.fourz.RVNKQuests.service.IQuestProgressService;
+import org.fourz.RVNKQuests.service.PlayerFlagService;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
@@ -73,27 +75,29 @@ public class ProgressSubCommand extends BaseSubCommand {
             return true;
         }
 
+        // Dialogue flags (#2702): read alongside the progress; a failed read shows "-".
+        CompletableFuture<Set<String>> flagsFuture = readFlags(targetPlayer, quest.getId());
+
         // Fetch and display progress asynchronously
         progressService.getProgress(targetPlayer.getUniqueId(), questId)
             .thenCompose(progressOpt -> {
                 if (progressOpt.isEmpty()) {
                     // No progress means quest not started
-                    Bukkit.getScheduler().runTask(plugin, () -> {
-                        displayNotStarted(sender, quest, targetPlayer);
-                    });
-                    // FIX: Return CompletableFuture instead of null to prevent NPE
-                    return CompletableFuture.completedFuture(null);
+                    return flagsFuture.thenAccept(flags -> Bukkit.getScheduler().runTask(plugin, () -> {
+                        displayNotStarted(sender, quest, targetPlayer, flags);
+                    }));
                 }
 
                 QuestProgressDTO progress = progressOpt.get();
 
                 // Fetch all objectives for this quest
                 return progressService.getAllObjectives(targetPlayer.getUniqueId(), questId)
-                    .thenAccept(objectives -> {
+                    .thenCombine(flagsFuture, (objectives, flags) -> {
                         // Run display on main thread
                         Bukkit.getScheduler().runTask(plugin, () -> {
-                            displayProgress(sender, quest, targetPlayer, progress, objectives);
+                            displayProgress(sender, quest, targetPlayer, progress, objectives, flags);
                         });
+                        return null;
                     });
             })
             .exceptionally(ex -> {
@@ -110,11 +114,13 @@ public class ProgressSubCommand extends BaseSubCommand {
     /**
      * Display progress when quest has not been started.
      */
-    private void displayNotStarted(CommandSender sender, Quest quest, Player targetPlayer) {
+    private void displayNotStarted(CommandSender sender, Quest quest, Player targetPlayer, Set<String> flags) {
         sendMessage(sender, "&7━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
         sendMessage(sender, "&6Quest Progress: &e" + quest.getName() + " &7(" + quest.getId() + ")");
         sendMessage(sender, "&7Player: &f" + targetPlayer.getName());
         sendMessage(sender, "&7Status: &cNOT_STARTED");
+        sendMessage(sender, pathLine(null));
+        sendMessage(sender, flagsLine(flags));
         sendMessage(sender, "&7━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
 
         if (quest.getStartTrigger() != null) {
@@ -126,7 +132,8 @@ public class ProgressSubCommand extends BaseSubCommand {
      * Display quest progress with objectives.
      */
     private void displayProgress(CommandSender sender, Quest quest, Player targetPlayer,
-                                 QuestProgressDTO progress, List<QuestObjectiveProgressDTO> objectives) {
+                                 QuestProgressDTO progress, List<QuestObjectiveProgressDTO> objectives,
+                                 Set<String> flags) {
         // Calculate overall completion percentage
         double totalProgress = 0.0;
         if (!objectives.isEmpty()) {
@@ -149,6 +156,8 @@ public class ProgressSubCommand extends BaseSubCommand {
         sendMessage(sender, "&6Quest Progress: &e" + quest.getName() + " &7(" + quest.getId() + ")");
         sendMessage(sender, "&7Player: &f" + targetPlayer.getName());
         sendMessage(sender, "&7Status: " + statusColor + statusText);
+        sendMessage(sender, pathLine(progress.pathChoice()));
+        sendMessage(sender, flagsLine(flags));
 
         // Objectives section
         if (!objectives.isEmpty()) {
@@ -185,6 +194,27 @@ public class ProgressSubCommand extends BaseSubCommand {
 
         // Footer
         sendMessage(sender, "&7━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
+    }
+
+    /** {@code Path: <path or ->} (#2702). */
+    static String pathLine(String path) {
+        return "&7Path: &f" + (path == null || path.isBlank() ? "-" : path);
+    }
+
+    /** {@code Flags: <a, b or ->} (#2702); the engine's hidden {@code ~} flags are not listed. */
+    static String flagsLine(Set<String> flags) {
+        Set<String> shown = PlayerFlagService.visible(flags);
+        return "&7Flags: &f" + (shown.isEmpty() ? "-" : String.join(", ", shown));
+    }
+
+    private CompletableFuture<Set<String>> readFlags(Player player, String questId) {
+        PlayerFlagService service = plugin.getPlayerFlags();
+        if (service == null) return CompletableFuture.completedFuture(Set.of());
+        try {
+            return service.flags(player.getUniqueId(), questId).exceptionally(ex -> Set.of());
+        } catch (RuntimeException e) {
+            return CompletableFuture.completedFuture(Set.of());
+        }
     }
 
     /**
