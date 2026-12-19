@@ -34,7 +34,7 @@ metadata:
       y: 97
       z: 2192
       trigger_radius: 25
-      spawn_radius: 7
+      spawn_radius: 8    # Event value (2026-12-19, #2465): 7 assumes the arena parapet, built on Dev only
       prevent_infighting: true
       block_portals: true
       required_state: TRIGGER_FOUND
@@ -51,7 +51,7 @@ metadata:
       y: 97
       z: 2192
       trigger_radius: 40
-      spawn_radius: 7
+      spawn_radius: 10   # Event value (2026-12-19, #2465): 7 assumes the arena parapet, built on Dev only
       prevent_infighting: true
       block_portals: true
       required_state: QUEST_ACTIVE

@@ -36,6 +36,7 @@ metadata:
       detect_existing: true
       required_state: NOT_STARTED
       advance_state: TRIGGER_FOUND
+      advance_message: '&7Something is posted north of the gate, and it is carrying a book. &fA wither skeleton. It did not want you to read that.'   # drafts (#2387), live on Event 2026-12-19
       # The book the description promises it is carrying. New in 1.1.27: the mob wears it in its
       # off-hand at a 1.0 drop chance, so the kill yields it the ordinary vanilla way.
       #
@@ -60,6 +61,7 @@ metadata:
       quest_mob_only: true
       required_state: TRIGGER_FOUND
       advance_state: QUEST_ACTIVE
+      advance_message: '&7The Sky-Watcher is down and the book is yours. &fZeal did not fall - Zeal left, and took the good stone up with it. Climb, fly or build your way to the islands.'
 
     # Beat 2 -- arrive in the Skylands.
     #
@@ -83,6 +85,7 @@ metadata:
       radius: 120.0
       required_state: QUEST_ACTIVE
       advance_state: OBJECTIVE_FOUND
+      advance_message: '&7You are in the Skylands. &fNorth, about two hundred and fifty blocks - a church that has no business being up here. It was Earth''s. Earth is gone, and the church is not.'
 
     # Beat 3 -- the lectern in the ruined Mendoza church near origin.
     #

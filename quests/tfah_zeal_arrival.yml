@@ -1,46 +1,68 @@
 quest_id: tfah_zeal_arrival
 name: The Breach Point
-description: You stepped through into the dead city. Find the old center.
+description: Two lecterns stand by the portal you came through. Read THE BREACH, then find the old centre of the dead city.
 repeatable: false
 cooldown_minutes: 0
 metadata:
-  required_worlds:
-  - zeal
   chain: tfah_zeal
   chapter: 1
+  start_trigger: THE BREACH, on the lecterns beside the Zeal portal
   waypoints: auto
+  state_mapping:
+    NOT_STARTED:
+    - arr_lectern_a
+    - arr_lectern_b
+    TRIGGER_FOUND:
+    - arr_reach
+  required_worlds:
+  - zeal
   components:
-    arr_trigger:
-      type: LOCATION_PROXIMITY
+    # Lectern start (#1886): either of the two lecterns that already hold THE BREACH,
+    # 5 blocks south of the Zeal portal. Arrival alone no longer starts the quest.
+    arr_lectern_a:
+      type: STRUCTURE_INTERACT
+      block_type: LECTERN
       world: zeal
-      x: -178.0
-      y: 65.0
-      z: 265.0
-      radius: 30.0
+      x: -176.0
+      y: 64.0
+      z: 260.0
       required_state: NOT_STARTED
       advance_state: TRIGGER_FOUND
-      advance_message: "&7Zeal. Nobody has swept this street in twelve years. &fThe Ruined Commons lie a few paces east - the open ground at the old centre. Stand in it."
+      advance_message: '&7Zeal. Nobody has swept this street in twelve years. &fThe
+        Ruined Commons lie east, past the trees - the paved ground at the old centre.
+        Stand in it.'
+    arr_lectern_b:
+      type: STRUCTURE_INTERACT
+      block_type: LECTERN
+      world: zeal
+      x: -174.0
+      y: 64.0
+      z: 260.0
+      required_state: NOT_STARTED
+      advance_state: TRIGGER_FOUND
+      advance_message: '&7Zeal. Nobody has swept this street in twelve years. &fThe
+        Ruined Commons lie east, past the trees - the paved ground at the old centre.
+        Stand in it.'
+    # The paved plaza (x -157..-142, z 260..266, ground y 61), about 24 blocks east
+    # of the lecterns and the arrival point, so the beat is a real walk (#1886).
     arr_reach:
       objective_type: REACH
       world: zeal
-      x: -173.0
-      y: 64.0
-      z: 268.0
-      radius: 15.0
+      x: -150.0
+      y: 62.0
+      z: 263.0
+      radius: 6.0
       required_state: TRIGGER_FOUND
       advance_state: COMPLETED
-      advance_message: "&7The Commons remember you standing here. &fNorth-northwest now, a hundred blocks across the dead city, then climb - the tower stands thirty blocks above you, under a burning portal."
-  state_mapping:
-    NOT_STARTED:
-    - arr_trigger
-    TRIGGER_FOUND:
-    - arr_reach
+      advance_message: '&7The Commons remember you standing here. &fNorth-northwest
+        now, a hundred blocks across the dead city, then climb - the tower stands
+        thirty blocks above you, under a burning portal.'
 rewards:
+  arr_title:
+    type: COMMAND
+    value: title %player% title {"text":"The Breach","color":"dark_red","bold":true}
+    amount: 1
   arr_xp:
     type: EXPERIENCE
     value: points
     amount: 300
-  arr_title:
-    type: COMMAND
-    value: 'title %player% title {"text":"The Breach","color":"dark_red","bold":true}'
-    amount: 1
