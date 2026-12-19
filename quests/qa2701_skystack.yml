@@ -11,14 +11,15 @@ metadata:
   # Console setup, before the run (<ground> = the stack's plain overworld, X Z = an open spot):
   #   quest import qa2701_skystack
   #   quest reset qa2701_skystack wizardofire
-  #   quest trigger wizardofire qa2701_skystack                 (start: QUEST_ACTIVE)
+  #   quest trigger wizardofire qa2701_skystack --force                 (start: QUEST_ACTIVE; without --force it stops at TRIGGER_FOUND)
   #   execute in minecraft:<ground> run setblock X 318 Z minecraft:glass
   #   execute in minecraft:<ground> run setblock X+1 318 Z minecraft:glass
   #   item replace entity wizardofire hotbar.0 with minecraft:stone 4
   # Steps:
   #   obj_climb  the bot stands on the glass at Y 319, not flying, and places stone on the second
   #              glass block (Y 319 = the build ceiling): RVNKWorlds lifts it to <stack>_sky_0
-  #   obj_fall   in the sky layer, a tp to Y -40 makes it fall below Y -32: RVNKWorlds drops it to
+  #   obj_fall   in the sky layer, the bot stands on glass at Y -63 and places a block at Y -62
+  #              (descent trigger: a block placed at Y <= minY+3). Never drop the bot into the void. RVNKWorlds drops it to
   #              the ground; the quest completes
   # Proof: /quest progress qa2701_skystack wizardofire shows COMPLETED.
   # Clean up: execute in minecraft:<ground> run fill X 318 Z X+1 319 Z minecraft:air

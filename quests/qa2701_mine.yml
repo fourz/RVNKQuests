@@ -8,9 +8,9 @@ metadata:
   # Console setup, before the run:
   #   quest import qa2701_mine
   #   quest reset qa2701_mine wizardofire
-  #   quest trigger wizardofire qa2701_mine                (start: QUEST_ACTIVE)
+  #   quest trigger wizardofire qa2701_mine --force                (start: QUEST_ACTIVE; without --force it stops at TRIGGER_FOUND)
   #   three dirt blocks next to the bot: execute in minecraft:<world> run fill X Y Z X+2 Y Z minecraft:dirt
-  # Step: the bot breaks the three dirt blocks (the QA bot has no dig verb yet; a player can do it); at 3 the quest completes.
+  # Step: the bot breaks the three dirt blocks (QA bot: `dig <x y z>`, #2705); at 3 the quest completes.
   # Proof: /quest progress qa2701_mine wizardofire shows COMPLETED.
   start_trigger: quest trigger
   components:
