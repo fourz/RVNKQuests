@@ -26,6 +26,7 @@ metadata:
       world: sotw_sky_0
       required_state: QUEST_ACTIVE
       advance_state: OBJECTIVE_FOUND
+      advance_message: '&7The needle swings and settles, and it does not point north. &fTake the Lodestone Key back to Skywarden Rell at the landing.'   # #2696, 2026-12-19
     obj_return_rell:
       objective_type: TALK_TO
       npc_key: guide_aether
