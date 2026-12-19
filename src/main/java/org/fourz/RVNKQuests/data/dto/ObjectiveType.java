@@ -38,26 +38,26 @@ public enum ObjectiveType {
     INTERACT,
     
     /**
-     * Craft a certain number of items.
-     * Target: Item type to craft
+     * Craft a certain number of items (#1655). Config: item (Material or list; omitted = any),
+     * amount, world (optional).
      */
     CRAFT,
     
     /**
-     * Mine/break a certain number of blocks.
-     * Target: Block type
+     * Mine/break a certain number of blocks (#1655). Config: block (Material or list; omitted = any),
+     * amount, world (optional).
      */
     MINE,
     
     /**
-     * Place a certain number of blocks.
-     * Target: Block type
+     * Place a certain number of blocks (#1655). Config: block (Material or list; omitted = any),
+     * amount, world (optional).
      */
     PLACE,
     
     /**
-     * Use an item a certain number of times.
-     * Target: Item type
+     * Use an item a certain number of times (#1655): a right-click with it, or with use: consume, eating
+     * or drinking it. Config: item (Material or list; omitted = any), amount, world (optional), use.
      */
     USE_ITEM,
     
@@ -96,6 +96,24 @@ public enum ObjectiveType {
      * Config: checks (list of world, x, y, z, block?, state), radius.
      */
     BLOCK_STATE,
+
+    /**
+     * Step into a WorldGuard region (#2703); the objective form of the REGION_ENTER trigger.
+     * Config: region, world. Needs RVNKCore 1.5.100-alpha+ and WorldGuard.
+     */
+    REGION_ENTER,
+
+    /**
+     * Climb up a layer of an RVNKWorlds sky stack (#2704). Config: stack, layer (optional: the layer
+     * arrived in). Needs RVNKWorlds (soft dependency).
+     */
+    SKYSTACK_ASCEND,
+
+    /**
+     * Fall down a layer of an RVNKWorlds sky stack (#2704). Config: stack, layer (optional: the layer
+     * arrived in). Needs RVNKWorlds (soft dependency).
+     */
+    SKYSTACK_DESCEND,
 
     /**
      * Custom objective with plugin-defined behavior.

@@ -1,0 +1,39 @@
+quest_id: qa2701_place
+name: QA PLACE objective
+description: Dev QA only (#1655) - do not deploy to Event or production. Place three oak planks.
+repeatable: true
+cooldown_minutes: 0
+metadata:
+  # Dev QA fixture for #1655 (PLACE objective), any world. Re-run with /quest reset.
+  # Console setup, before the run:
+  #   quest import qa2701_place
+  #   quest reset qa2701_place wizardofire
+  #   quest trigger wizardofire qa2701_place                (start: QUEST_ACTIVE)
+  #   item replace entity wizardofire hotbar.0 with minecraft:oak_planks 3
+  # Step: the bot holds the planks and right-clicks three ground blocks next to it; at 3 the quest completes.
+  # Proof: /quest progress qa2701_place wizardofire shows COMPLETED.
+  start_trigger: quest trigger
+  components:
+    trig_start:
+      type: COMMAND
+      required_state: NOT_STARTED
+      advance_state: QUEST_ACTIVE
+      description: Started by the QA run (quest trigger)
+    obj_action:
+      objective_type: PLACE
+      block: OAK_PLANKS
+      amount: 3
+      required_state: QUEST_ACTIVE
+      advance_state: COMPLETED
+      description: Place three oak planks.
+      advance_message: "&7QA #1655: &fPLACE x3 done - quest complete."
+  state_mapping:
+    NOT_STARTED:
+    - trig_start
+    QUEST_ACTIVE:
+    - obj_action
+rewards:
+  qa2701_place_xp:
+    type: EXPERIENCE
+    value: points
+    amount: 5

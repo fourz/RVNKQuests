@@ -48,5 +48,11 @@ public enum TriggerType {
     DUNGEON_ENTER,
 
     /** A player leaves a resettable dungeon (#2371). Config: dungeon. */
-    DUNGEON_LEAVE
+    DUNGEON_LEAVE,
+
+    /**
+     * A player steps into a WorldGuard region (#2703), read through RVNKCore's IRegionService.
+     * Config: region, world. Needs RVNKCore 1.5.100-alpha+ and WorldGuard.
+     */
+    REGION_ENTER
 }

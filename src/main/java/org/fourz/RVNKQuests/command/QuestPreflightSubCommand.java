@@ -192,6 +192,19 @@ public class QuestPreflightSubCommand extends BaseSubCommand {
             checkDungeon(id, kindForNpc, str(config.get("dungeon")), findings);
             return;
         }
+        if ("SKYSTACK_ASCEND".equalsIgnoreCase(kindForNpc) || "SKYSTACK_DESCEND".equalsIgnoreCase(kindForNpc)) {
+            // #2704: the stack must be an RVNKWorlds group with an enabled sky stack (and the layer).
+            String msg = org.fourz.RVNKQuests.skystack.SkyStackBridge.describe(str(config.get("stack")),
+                    str(config.get("layer")));
+            Severity sev = msg.startsWith("ok:") ? Severity.OK
+                    : msg.startsWith("unverified:") ? Severity.UNVERIFIED : Severity.BLOCKER;
+            findings.add(new Finding(sev, id, kindForNpc + " " + msg.substring(msg.indexOf(':') + 1).trim()));
+            return;
+        }
+        if ("REGION_ENTER".equalsIgnoreCase(kindForNpc)) {
+            checkRegion(id, kindForNpc, str(config.get("world")), str(config.get("region")), null, findings);
+            return;
+        }
 
         String worldName = str(config.get("world"));
         if (worldName == null) {
@@ -381,6 +394,18 @@ public class QuestPreflightSubCommand extends BaseSubCommand {
                 continue;
             }
 
+            if ("REGION_FLAG".equals(type)) {
+                Map<String, String> meta = reward.metadata();
+                if (meta.get("flag_value") == null || meta.get("flag_value").isBlank()) {
+                    findings.add(new Finding(Severity.BLOCKER, "reward " + reward.rewardId(),
+                            "REGION_FLAG has no metadata.flag_value (use 'clear' to remove the flag)"));
+                    continue;
+                }
+                checkRegion("reward " + reward.rewardId(), type, meta.get("world"), value,
+                        meta.get("flag") == null ? "" : meta.get("flag"), findings);
+                continue;
+            }
+
             if ("EXPERIENCE".equals(type)) {
                 boolean numericMode = value != null && value.chars().allMatch(Character::isDigit);
                 if (numericMode) {
@@ -488,6 +513,30 @@ public class QuestPreflightSubCommand extends BaseSubCommand {
             return;
         }
         String msg = org.fourz.RVNKQuests.dungeon.DungeonPreflight.describe(dungeon.trim());
+        findings.add(new Finding(msg.startsWith("ok:") ? Severity.OK : Severity.BLOCKER, id,
+                kind + " " + msg.substring(msg.indexOf(':') + 1).trim()));
+    }
+
+    /**
+     * #2703: the region must exist in the world, with WorldGuard behind RVNKCore's region tool. For a
+     * REGION_FLAG reward ({@code flag} non-null) the flag must be a registered WorldGuard flag too.
+     */
+    private void checkRegion(String id, String kind, String world, String region, String flag,
+                             List<Finding> findings) {
+        if (world == null || world.isBlank() || region == null || region.isBlank()) {
+            findings.add(new Finding(Severity.BLOCKER, id, kind + " needs both a world and a region id"));
+            return;
+        }
+        if (flag != null && flag.isBlank()) {
+            findings.add(new Finding(Severity.BLOCKER, id, kind + " has no metadata.flag"));
+            return;
+        }
+        if (!org.fourz.RVNKQuests.region.RegionApi.isPresent()) {
+            findings.add(new Finding(Severity.BLOCKER, id, kind + " needs RVNKCore 1.5.100-alpha+ (region tool)"));
+            return;
+        }
+        String msg = org.fourz.RVNKQuests.region.RegionLookup.describe(world.trim(),
+                region.trim().toLowerCase(Locale.ROOT), flag);
         findings.add(new Finding(msg.startsWith("ok:") ? Severity.OK : Severity.BLOCKER, id,
                 kind + " " + msg.substring(msg.indexOf(':') + 1).trim()));
     }

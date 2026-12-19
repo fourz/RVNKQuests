@@ -1,0 +1,39 @@
+quest_id: qa2701_mine
+name: QA MINE objective
+description: Dev QA only (#1655) - do not deploy to Event or production. Break three dirt blocks.
+repeatable: true
+cooldown_minutes: 0
+metadata:
+  # Dev QA fixture for #1655 (MINE objective), any world. Re-run with /quest reset.
+  # Console setup, before the run:
+  #   quest import qa2701_mine
+  #   quest reset qa2701_mine wizardofire
+  #   quest trigger wizardofire qa2701_mine                (start: QUEST_ACTIVE)
+  #   three dirt blocks next to the bot: execute in minecraft:<world> run fill X Y Z X+2 Y Z minecraft:dirt
+  # Step: the bot breaks the three dirt blocks (the QA bot has no dig verb yet; a player can do it); at 3 the quest completes.
+  # Proof: /quest progress qa2701_mine wizardofire shows COMPLETED.
+  start_trigger: quest trigger
+  components:
+    trig_start:
+      type: COMMAND
+      required_state: NOT_STARTED
+      advance_state: QUEST_ACTIVE
+      description: Started by the QA run (quest trigger)
+    obj_action:
+      objective_type: MINE
+      block: DIRT
+      amount: 3
+      required_state: QUEST_ACTIVE
+      advance_state: COMPLETED
+      description: Break three dirt blocks.
+      advance_message: "&7QA #1655: &fMINE x3 done - quest complete."
+  state_mapping:
+    NOT_STARTED:
+    - trig_start
+    QUEST_ACTIVE:
+    - obj_action
+rewards:
+  qa2701_mine_xp:
+    type: EXPERIENCE
+    value: points
+    amount: 5

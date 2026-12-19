@@ -296,6 +296,11 @@ public class QuestComponentFactory {
             case DUNGEON_LEAVE -> dungeonApiPresent("DUNGEON_LEAVE")
                 ? new org.fourz.RVNKQuests.dungeon.GenericDungeonTrigger(plugin, quest, config,
                     org.fourz.RVNKQuests.dungeon.GenericDungeonTrigger.Mode.LEAVE) : null;
+            // #2703: WorldGuard region entry through RVNKCore's IRegionService (WorldGuard stays a
+            // soft dependency of RVNKCore; RVNKQuests never names it).
+            case REGION_ENTER -> regionApiPresent("REGION_ENTER")
+                ? new org.fourz.RVNKQuests.region.GenericRegionEnterComponent(plugin, quest, config,
+                    org.fourz.RVNKQuests.region.GenericRegionEnterComponent.Mode.TRIGGER) : null;
         };
     }
 
@@ -332,8 +337,24 @@ public class QuestComponentFactory {
             // #2390: hand a matching main-hand item to the keyed NPC; taken only on a committed advance.
             case DELIVER -> npcApiPresent("DELIVER")
                 ? new org.fourz.RVNKQuests.objective.generic.GenericDeliverObjective(plugin, quest, config) : null;
+            // #1655: vanilla action counts. Before 1.1.92 these four fell to the default and built
+            // nothing, so a quest that named one loaded and never advanced.
+            case CRAFT -> new GenericActionObjective(plugin, quest, config, GenericActionObjective.Kind.CRAFT);
+            case MINE -> new GenericActionObjective(plugin, quest, config, GenericActionObjective.Kind.MINE);
+            case PLACE -> new GenericActionObjective(plugin, quest, config, GenericActionObjective.Kind.PLACE);
+            case USE_ITEM -> new GenericActionObjective(plugin, quest, config, GenericActionObjective.Kind.USE_ITEM);
             case DUNGEON_CLEAR -> dungeonApiPresent("DUNGEON_CLEAR")
                 ? new org.fourz.RVNKQuests.dungeon.GenericDungeonClearObjective(plugin, quest, config) : null;
+            case REGION_ENTER -> regionApiPresent("REGION_ENTER")
+                ? new org.fourz.RVNKQuests.region.GenericRegionEnterComponent(plugin, quest, config,
+                    org.fourz.RVNKQuests.region.GenericRegionEnterComponent.Mode.OBJECTIVE) : null;
+            // #2704: RVNKWorlds sky-stack traversal, relayed by SkyStackBridge (soft dependency).
+            case SKYSTACK_ASCEND -> skyStackActive("SKYSTACK_ASCEND")
+                ? new org.fourz.RVNKQuests.skystack.GenericSkyStackObjective(plugin, quest, config,
+                    org.fourz.RVNKQuests.skystack.SkyStackTraverseEvent.Direction.ASCEND) : null;
+            case SKYSTACK_DESCEND -> skyStackActive("SKYSTACK_DESCEND")
+                ? new org.fourz.RVNKQuests.skystack.GenericSkyStackObjective(plugin, quest, config,
+                    org.fourz.RVNKQuests.skystack.SkyStackTraverseEvent.Direction.DESCEND) : null;
             default -> null;
         };
     }
@@ -345,6 +366,36 @@ public class QuestComponentFactory {
         }
         logger.warning("Quest '" + quest.getId() + "': " + typeName + " needs RVNKCore 1.5.112-alpha or newer"
             + " (dungeon contract) - component skipped");
+        return false;
+    }
+
+    /**
+     * False, with a warning naming the quest, when RVNKCore has no region tool (pre-1.5.100) or the
+     * tool has no WorldGuard behind it. RVNKCore picks its region provider once, at its own enable,
+     * so a service that is unavailable now stays unavailable until a restart.
+     */
+    private boolean regionApiPresent(String typeName) {
+        if (!org.fourz.RVNKQuests.region.RegionApi.isPresent()) {
+            logger.warning("Quest '" + quest.getId() + "': " + typeName + " needs RVNKCore 1.5.100-alpha or newer"
+                + " (region tool) - component skipped");
+            return false;
+        }
+        String reason = org.fourz.RVNKQuests.region.RegionLookup.reason();
+        if (!reason.isEmpty()) {
+            logger.warning("Quest '" + quest.getId() + "': " + typeName + " disabled - " + reason
+                + " - component skipped");
+            return false;
+        }
+        return true;
+    }
+
+    /** False, with a warning naming the quest, when RVNKWorlds' sky-stack events are not relayed. */
+    private boolean skyStackActive(String typeName) {
+        if (org.fourz.RVNKQuests.skystack.SkyStackBridge.isActive()) {
+            return true;
+        }
+        logger.warning("Quest '" + quest.getId() + "': " + typeName + " needs RVNKWorlds with sky-stack events"
+            + " - component skipped");
         return false;
     }
 

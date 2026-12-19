@@ -85,6 +85,8 @@ public class RewardServiceImpl implements IRewardService {
         registerProcessor(RewardType.RNG_ITEM, new RngItemRewardProcessor());
         registerProcessor(RewardType.DUNGEON_RESET,
             new org.fourz.RVNKQuests.service.reward.DungeonResetRewardProcessor());   // #2371
+        registerProcessor(RewardType.REGION_FLAG,
+            new org.fourz.RVNKQuests.service.reward.RegionFlagRewardProcessor());     // #2703
         registerProcessor(RewardType.CUSTOM, new CustomRewardProcessor());
 
         // Log which processors are available

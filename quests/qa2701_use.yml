@@ -1,0 +1,39 @@
+quest_id: qa2701_use
+name: QA USE_ITEM objective
+description: Dev QA only (#1655) - do not deploy to Event or production. Throw three snowballs.
+repeatable: true
+cooldown_minutes: 0
+metadata:
+  # Dev QA fixture for #1655 (USE_ITEM objective), any world. Re-run with /quest reset.
+  # Console setup, before the run:
+  #   quest import qa2701_use
+  #   quest reset qa2701_use wizardofire
+  #   quest trigger wizardofire qa2701_use                (start: QUEST_ACTIVE)
+  #   item replace entity wizardofire hotbar.0 with minecraft:snowball 3
+  # Step: the bot holds the snowballs and uses the item three times; at 3 the quest completes.
+  # Proof: /quest progress qa2701_use wizardofire shows COMPLETED.
+  start_trigger: quest trigger
+  components:
+    trig_start:
+      type: COMMAND
+      required_state: NOT_STARTED
+      advance_state: QUEST_ACTIVE
+      description: Started by the QA run (quest trigger)
+    obj_action:
+      objective_type: USE_ITEM
+      item: SNOWBALL
+      amount: 3
+      required_state: QUEST_ACTIVE
+      advance_state: COMPLETED
+      description: Throw three snowballs.
+      advance_message: "&7QA #1655: &fUSE_ITEM x3 done - quest complete."
+  state_mapping:
+    NOT_STARTED:
+    - trig_start
+    QUEST_ACTIVE:
+    - obj_action
+rewards:
+  qa2701_use_xp:
+    type: EXPERIENCE
+    value: points
+    amount: 5

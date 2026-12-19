@@ -76,6 +76,12 @@ public enum RewardType {
     DUNGEON_RESET,
 
     /**
+     * Sets or clears one WorldGuard flag on a region (#2703), through RVNKCore's IRegionService.
+     * Value: the region id. Metadata: world, flag, flag_value ("clear" removes the flag).
+     */
+    REGION_FLAG,
+
+    /**
      * Custom reward with plugin-defined behavior.
      * Value: Custom identifier
      */

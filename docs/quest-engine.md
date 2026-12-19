@@ -410,6 +410,45 @@ the quest still loads. `/quest component add` rejects it. A few seconds after qu
 NPC key is checked against RVNKCore's `INpcService`: a key no NPC carries gets a warning naming the
 quest. With no NPC provider (no Citizens), one warning is logged instead of one per component.
 
+### REGION_ENTER
+
+*(1.1.92, #2703)* Player steps into a **WorldGuard region**. RVNKQuests reads the region through
+RVNKCore's `IRegionService` (RVNKCore 1.5.100-alpha+) and never names WorldGuard itself, so
+WorldGuard stays a soft dependency. The same type works as an objective (`objective_type:
+REGION_ENTER`); only the default states differ.
+
+```yaml
+trig_gate:
+  type: REGION_ENTER
+  region: lanternfall_gate
+  world: world
+  advance_state: QUEST_ACTIVE
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `region` | String | **Required.** WorldGuard region id. Any case; WorldGuard stores ids lower-case. |
+| `world` | String | **Required.** The world the region is in. |
+| `required_state` | String | Default `NOT_STARTED` (trigger) or `QUEST_ACTIVE` (objective). The `state_mapping` bucket overrides it (#1764). |
+| `advance_state` | String | Default `TRIGGER_FOUND` (trigger) or `OBJECTIVE_FOUND` (objective). |
+| `description`, `advance_message`, `on_advance`, `waypoint` | | As for every component. |
+
+- **Inside, not crossing.** It fires on the first block step or teleport that ends inside the
+  region while the player is in `required_state`. A player who already stands inside when the state
+  arrives fires on the next step. A refused advance (prerequisite gate) re-arms after 10 seconds, or
+  at once when the player leaves the region, as `LOCATION_PROXIMITY` does (#1938).
+- **Box.** The region's box is read from `IRegionService.info` and kept for 30 seconds, so a
+  `/rvnk region define` that moves the region is picked up without a reload. A polygon region is
+  matched on its bounding box. The global region has no box and never fires.
+- **No WorldGuard.** The factory skips the component with a warning naming the quest (`REGION_ENTER
+  disabled - WorldGuard not installed`), like the dungeon components. A region that is not defined
+  leaves the component inert and logs one warning.
+- **Preflight** (`/quest debug preflight <id>`) reports a blocker when the region is not defined:
+  `REGION_ENTER region 'x' is not defined in 'world' - /rvnk region define ...`.
+
+Define a region from the console with RVNKCore (no WorldEdit selection needed):
+`rvnk region define <id> <world> <x1> <y1> <z1> <x2> <y2> <z2> [flag=value ...]`.
+
 ---
 
 ## 5. Objective Types
@@ -612,6 +651,50 @@ Gather items. Items can be consumed on collection. Optionally restricts the coll
 Material names must match Bukkit's `Material` enum for the server's MC version. Common names that changed in 1.13+:
 - `WRITABLE_BOOK` (was `BOOK_AND_QUILL`)
 - `WRITTEN_BOOK` (unchanged)
+
+### CRAFT, MINE, PLACE, USE_ITEM
+
+*(1.1.92, #1655)* Count a vanilla action until it reaches `amount`. Before 1.1.92 these four types
+were declared but built nothing: a quest that named one loaded and never advanced.
+
+```yaml
+obj_planks:
+  objective_type: CRAFT
+  item: OAK_PLANKS
+  amount: 8
+obj_quarry:
+  objective_type: MINE
+  block: [STONE, DEEPSLATE]
+  amount: 20
+  world: world
+obj_signal:
+  objective_type: USE_ITEM
+  item: FIREWORK_ROCKET
+  amount: 3
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `item` (CRAFT, USE_ITEM) / `block` (MINE, PLACE) | String or list | Bukkit `Material` name(s); `minecraft:` ids work. `material` is accepted for every type. Omitted: any material counts. An unknown name fails the component (`quest component add` rejects it). |
+| `amount` | Integer | How many; default 1. `required_amount` is accepted too. |
+| `world` | String | Optional. Count only in this world. |
+| `use` | String | USE_ITEM only. `click` (default): a right-click with the item, on air or a block. `consume`: eating or drinking it. |
+| `required_state` / `advance_state` | String | Defaults `QUEST_ACTIVE` / `OBJECTIVE_FOUND`, as for KILL. |
+| `context_key` | String | Runtime context key for the count; default `<type>_count`. |
+| `requires_path`, `sets_path` | String | XOR branching, as for KILL. |
+
+What counts:
+
+| Type | Event | Counts |
+|---|---|---|
+| `CRAFT` | `CraftItemEvent` | The result's stack size. A shift-click counts as many crafts as the scarcest ingredient allows (a full inventory can make fewer). |
+| `MINE` | `BlockBreakEvent` | One per block broken, by its block type. Blocks the player placed count too. |
+| `PLACE` | `BlockPlaceEvent` | One per block placed, by the **placed block** type (wheat seeds place `WHEAT`). |
+| `USE_ITEM` | `PlayerInteractEvent` / `PlayerItemConsumeEvent` | One per right-click with the item (`click`), or one per item eaten or drunk (`consume`). |
+
+Cancelled events never count (WorldGuard, a protected block). Counts are per player and in memory,
+like KILL: a restart, `/quest reload` or a quit starts them again, and so does any action while the
+player is out of `required_state`.
 
 ### REACH
 
@@ -874,6 +957,45 @@ Player finds a structure identified by block material composition within a detec
 | `detection_materials` | String | Comma-separated list of Bukkit Material names |
 | `min_blocks` | Integer | Minimum matching blocks required to count as discovered |
 
+### REGION_ENTER (objective)
+
+The objective form of the [REGION_ENTER trigger](#region_enter): `objective_type: REGION_ENTER`,
+same `region` and `world`, defaults `required_state: QUEST_ACTIVE` and
+`advance_state: OBJECTIVE_FOUND` (#2703).
+
+### SKYSTACK_ASCEND / SKYSTACK_DESCEND
+
+*(1.1.92, #2704)* Player climbs up (`SKYSTACK_ASCEND`) or falls down (`SKYSTACK_DESCEND`) one layer of
+an RVNKWorlds sky stack.
+
+```yaml
+obj_climb:
+  objective_type: SKYSTACK_ASCEND
+  stack: hallow          # the sky-stack world group
+  layer: 1               # optional: arrive in hallow_sky_1
+  advance_state: OBJECTIVE_FOUND
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `stack` | String | **Required.** The RVNKWorlds world group that holds the stack (`/world group list`). Any case. |
+| `layer` | String/Integer | Optional. The layer the player **arrives in**: a number `n` (the world ending in `_sky_<n>`; 0 is just above the ground), `ground` (the plain overworld), `deep_<n>` (the world ending in `_deep_<n>`), or an exact world name. Omitted: any layer. |
+| `required_state` | String | Default `QUEST_ACTIVE`. |
+| `advance_state` | String | Default `OBJECTIVE_FOUND`. |
+| `description`, `advance_message`, `on_advance`, `waypoint` | | As for every component. |
+
+- **How it hears the move.** RVNKWorlds fires `PlayerSkyStackAscendEvent` / `PlayerSkyStackDescentEvent`
+  just before it moves a player between layers: an ascent when a block is placed at the build ceiling
+  or a flying player passes it, a descent when a player falls below Y -32 of a sky layer or places a
+  block in the floor band. RVNKQuests does not compile against RVNKWorlds; a small relay
+  (`SkyStackBridge`) listens to those two events by class name at MONITOR and fires RVNKQuests' own
+  `SkyStackTraverseEvent`. A cancelled RVNKWorlds event never reaches the objective.
+- **Soft dependency.** Without RVNKWorlds (or with an RVNKWorlds that has no sky-stack events) the
+  startup log says `Sky-stack objectives inactive`, and the factory skips each component with a
+  warning naming the quest. A PlugMan reload of RVNKWorlds re-attaches the relay.
+- **Preflight** checks that `stack` is a world group with an enabled sky stack, and that a layer
+  matches `layer`: `SKYSTACK_ASCEND stack hallow [hallow_sky_2, hallow_sky_1, hallow_sky_0, hallow], sky layer 1`.
+
 ---
 
 ## 6. Reward Types
@@ -890,6 +1012,37 @@ Rewards are defined in `quest_definition_rewards`. The engine delivers all rewar
 Double reward delivery is prevented by the state machine: completion side effects run once, on the
 commit to `COMPLETED`, and a second advance to `COMPLETED` is refused. (`quest_rewards_claimed` has a
 unique key on `(player_uuid, quest_id, reward_id)`, but completion delivery does not consult it.)
+
+### REGION_FLAG — set a WorldGuard flag (1.1.92, #2703)
+
+Sets or clears one flag on a WorldGuard region, through RVNKCore's `IRegionService`: open a gate
+area (`entry allow`), stop mob spawning (`mob-spawning deny`). It changes the world for everyone,
+so pair it with `once: server` when only the first completion should write it. It also works in
+`on_advance`, to set the flag when a beat commits rather than at completion.
+
+```yaml
+rewards:
+  open_gate:
+    type: REGION_FLAG
+    value: lanternfall_gate      # region id
+    once: server
+    metadata:
+      world: world
+      flag: mob-spawning
+      flag_value: deny           # "clear" removes the flag
+```
+
+| Field | Description |
+|---|---|
+| `value` | **Required.** Region id. |
+| `metadata.world` | **Required.** World of the region. |
+| `metadata.flag` | **Required.** WorldGuard flag name, e.g. `entry`, `mob-spawning`, `greeting`. |
+| `metadata.flag_value` | **Required.** Raw WorldGuard value (`allow`, `deny`, text), or `clear` to remove the flag. |
+
+The write runs on the main thread. It does not need the player online. Failures are reported, not
+thrown: `NO_FLAG_VALUE`, `REGION_UNAVAILABLE` (no WorldGuard), `REGION_FLAG_FAILED` (WorldGuard
+refused, for example an unknown region or flag). Preflight checks that the region exists and the
+flag is registered. Read the result with `rvnk region info <id> <world>`.
 
 ### once: server — run-once world rewards (1.1.69, #2268)
 
