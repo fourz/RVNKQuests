@@ -9,8 +9,17 @@ the authored content has history, review, and a Dev copy instead of living only 
 
 - **Edit here**, then deploy to a server by writing the file into `plugins/RVNKQuests/quests/` and
   running `/quest import <quest_id>` (reads the YAML, saves the definition to the DB, re-registers).
-- On server boot the quest system **re-seeds from these YAML files**, so a file on disk is the
-  durable definition — a `/quest import` alone (without updating the file) is lost on restart.
+- **The database is the durable definition, not the file** (#2035). When the database is available,
+  boot loads quest definitions from the database (`RVNKQuests.java`: `QuestRepositoryImpl` when
+  `databaseManager.isAvailable()`). Boot does not read these YAML files.
+  - A file edit **without** `/quest import` is never read on a server whose database is up. Always
+    run `/quest import <quest_id>` after you change a file.
+  - A `/quest import` **without** a file update survives restarts, because the definition is in the
+    database. Still commit the file here, so the repo matches the server.
+- `QuestDefinitionSeeder` seeds only an **empty** repository (`count() == 0`), and it seeds the
+  built-in Java definitions, not these files. On any server that has quests it does nothing.
+- The YAML files are the live repository only when the database is **unavailable** at boot: the
+  plugin then falls back to `QuestYamlRepository`, which reads `plugins/RVNKQuests/quests/` directly.
 - Pulled from **RVNK Event** on 2026-07-30 as the initial import.
 
 ## Layout
