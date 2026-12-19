@@ -451,6 +451,26 @@ Define a region from the console with RVNKCore (no WorldEdit selection needed):
 
 ---
 
+### Wrong-beat lines (`out_of_order_feedback`)
+
+`ITEM_DISCOVERY`, `STRUCTURE_INTERACT` and the `INTERACT` objective answer a deliberate click at the
+wrong beat with a line, so a quest the player is already on does not look broken. A player at
+`NOT_STARTED` hears nothing (no hint of hidden content), and so does a player at `ABANDONED` or
+`PAUSED`. Movement components never send these lines.
+
+| Key | Default | Use |
+|---|---|---|
+| `out_of_order_feedback` | `true` | `false` turns both lines off for this component |
+| `out_of_order_message` | `&7Nothing here answers you - not yet.` | The player has not reached this beat |
+| `already_past_message` | `&7Whatever was here, you have already taken it.` | The player is past this beat |
+| `out_of_order_cooldown_ms` | `20000` | Gap per player between two lines |
+
+An empty string silences one line and keeps the other. Set `already_past_message: ''` when the
+player is expected to click again after the beat: a lectern they may read twice, or an item they keep
+using after the hand-in. On RVNK Event (2026-12-19) the default line fired after the lodestone-key
+hand-in (`tfah_worldforge_aether`) and on a second read of the Zeal arrival lectern
+(`tfah_zeal_arrival`), and read as if something had been taken (#2696, #1886).
+
 ## 5. Objective Types
 
 Objectives are components listed under `TRIGGER_FOUND`, `QUEST_ACTIVE`, or `OBJECTIVE_FOUND` in `state_mapping`. All objectives share the fields `required_state` (the state in which the objective is active) and `advance_state` (the state to transition to on completion).
@@ -1590,6 +1610,12 @@ codes honoured.
   hidden quest step; it plays to every player with nothing else to hear. A left-click plays no
   idle line.
 - No lore entry, no RVNKLore, or a cancelled click: no line. The quest action still happens.
+- *(1.1.95, #2696)* A second click event from the same player on the same NPC with the same click
+  type within 250 ms speaks nothing and opens no conversation. One real right-click can reach the
+  server as two events (a client sends a second, off-hand interaction when the first does nothing).
+  The first event advances the quest and speaks; the second used to find the quest already active
+  and speak the `active` line too (Warden Tolla on RVNK Event, 2026-11-22). The MCC QA bot sends
+  one event per click, so it cannot reproduce this; a real client can.
 - *(1.1.81, #2390)* A `DELIVER` refused for the wrong item sends its `wrong_item_message`
   instead of the fallback and `locked` lines, when no advance on the click committed.
 
