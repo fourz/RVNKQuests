@@ -8,6 +8,7 @@ import org.fourz.RVNKQuests.data.dto.ObjectiveType;
 import org.fourz.RVNKQuests.data.dto.QuestDTO;
 import org.fourz.RVNKQuests.data.dto.RewardDTO;
 import org.fourz.RVNKQuests.data.dto.RewardType;
+import org.fourz.RVNKQuests.service.reward.ItemRewardText;
 import org.fourz.rvnkcore.util.log.LogManager;
 
 import java.io.File;
@@ -140,7 +141,13 @@ public class QuestYamlRepository implements IQuestRepository {
                 ConfigurationSection rwdMetaSection = rwd.getConfigurationSection("metadata");
                 if (rwdMetaSection != null) {
                     for (String mk : rwdMetaSection.getKeys(false)) {
-                        rwdMeta.put(mk, rwdMetaSection.getString(mk, ""));
+                        Object mv = rwdMetaSection.get(mk);
+                        if (ItemRewardText.LORE_KEY.equals(mk) && mv instanceof List<?> lines) {
+                            // A lore list keeps its lines: stored as a JSON array string (#2671).
+                            rwdMeta.put(mk, ItemRewardText.encodeLore(lines));
+                        } else {
+                            rwdMeta.put(mk, rwdMetaSection.getString(mk, ""));
+                        }
                     }
                 }
                 // `once: server` (#2268) is written on the reward itself and stored as the
@@ -233,6 +240,10 @@ public class QuestYamlRepository implements IQuestRepository {
                 if (org.fourz.RVNKQuests.service.OnceRewards.METADATA_KEY.equals(entry.getKey())) {
                     // The reward flag `once: server` (#2268) goes back where the author wrote it.
                     yaml.set(path + "." + entry.getKey(), entry.getValue());
+                } else if (ItemRewardText.LORE_KEY.equals(entry.getKey())
+                        && ItemRewardText.decodeLoreList(entry.getValue()) != null) {
+                    // A lore list is written back as a YAML list (#2671).
+                    yaml.set(path + ".metadata." + entry.getKey(), ItemRewardText.decodeLoreList(entry.getValue()));
                 } else {
                     yaml.set(path + ".metadata." + entry.getKey(), entry.getValue());
                 }

@@ -12,7 +12,6 @@ import org.fourz.RVNKQuests.service.IRewardService.RewardDeliveryResult;
 import org.fourz.RVNKQuests.service.IRewardService.RewardValidationResult;
 import org.fourz.RVNKQuests.service.RewardProcessor;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,8 +29,10 @@ import java.util.concurrent.CompletableFuture;
  * <ul>
  *   <li>value: Material name (e.g., "DIAMOND", "IRON_SWORD")</li>
  *   <li>amount: Number of items to give</li>
- *   <li>metadata.displayName: Custom display name</li>
- *   <li>metadata.lore: Custom lore lines (comma-separated)</li>
+ *   <li>metadata.displayName: Custom display name ({@code &} colour codes work)</li>
+ *   <li>metadata.lore: Custom lore. A YAML list gives one line per entry; a single string is
+ *       split at commas (old form). {@code &} colour codes work. Applies without a
+ *       displayName too (#2671).</li>
  *   <li>metadata.dropOnFull: "true" to drop if inventory full (default: true)</li>
  * </ul>
  *
@@ -341,23 +342,19 @@ public class ItemRewardProcessor implements RewardProcessor {
     private ItemStack createItemStack(Material material, int amount, RewardDTO reward) {
         ItemStack itemStack = new ItemStack(material, amount);
 
-        // Apply display name if specified
+        // Display name and lore are independent: lore applies with or without a name (#2671).
         String displayName = reward.metadata().get("displayName");
-        if (displayName != null && !displayName.isEmpty()) {
+        List<String> lore = ItemRewardText.parseLore(reward.metadata().get(ItemRewardText.LORE_KEY));
+        boolean hasName = displayName != null && !displayName.isEmpty();
+        if (hasName || !lore.isEmpty()) {
             var meta = itemStack.getItemMeta();
             if (meta != null) {
-                meta.setDisplayName(displayName);
-                
-                // Apply lore if specified
-                String loreString = reward.metadata().get("lore");
-                if (loreString != null && !loreString.isEmpty()) {
-                    List<String> lore = new ArrayList<>();
-                    for (String line : loreString.split(",")) {
-                        lore.add(line.trim());
-                    }
+                if (hasName) {
+                    meta.setDisplayName(ItemRewardText.colorize(displayName));
+                }
+                if (!lore.isEmpty()) {
                     meta.setLore(lore);
                 }
-                
                 itemStack.setItemMeta(meta);
             }
         }

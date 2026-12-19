@@ -238,6 +238,47 @@ public abstract class BaseSubCommand implements SubCommand {
                       parentName + " " + getName());
     }
 
+    /** Node that lets a player act on another player's quests (#2633). */
+    public static final String OTHER_PLAYER_PERMISSION = "rvnkquests.admin.other";
+
+    /**
+     * Whether the sender may act on the target player's quests (#2633).
+     * Console and other non-player senders are always allowed. A player acting on themselves is
+     * allowed. A player acting on someone else needs {@value #OTHER_PLAYER_PERMISSION} or the
+     * {@code rvnkquests.admin} catch-all.
+     *
+     * @param sender The command sender
+     * @param target The player the command acts on
+     * @return true if the sender may act on the target
+     */
+    public static boolean canActOnOtherPlayer(CommandSender sender, Player target) {
+        if (!(sender instanceof Player senderPlayer)) {
+            return true;
+        }
+        if (target == null || senderPlayer.getUniqueId().equals(target.getUniqueId())) {
+            return true;
+        }
+        return sender.hasPermission(OTHER_PLAYER_PERMISSION) || sender.hasPermission("rvnkquests.admin");
+    }
+
+    /**
+     * Check {@link #canActOnOtherPlayer} and send the no-permission reply when it fails.
+     *
+     * @param sender The command sender
+     * @param target The player the command acts on
+     * @param action What the command does, for the reply (for example "start a quest")
+     * @return true if the sender may continue
+     */
+    protected boolean checkOtherPlayerPermission(CommandSender sender, Player target, String action) {
+        if (canActOnOtherPlayer(sender, target)) {
+            return true;
+        }
+        chatService.sendError(sender, "You don't have permission to " + action + " for another player.");
+        logger.warning("Permission denied for " + sender.getName() + ": " + action + " for " + target.getName()
+                + " needs " + OTHER_PLAYER_PERMISSION);
+        return false;
+    }
+
     /**
      * Validate that the sender is a player.
      *

@@ -41,14 +41,14 @@ Run `/quest help` or read `command/QuestCommand.java` for the full list.
 
 | Command | Description | Permission |
 |---------|-------------|------------|
-| `/quest list` | List all available quests | `rvnkquests.command.list` |
-| `/quest start <quest_id>` | Start a quest | `rvnkquests.command.start` |
-| `/quest abandon <quest_id>` | Abandon an active quest | `rvnkquests.command.abandon` |
-| `/quest progress <quest_id>` | View quest progress | `rvnkquests.command.progress` |
-| `/quest journal list` | List journal entries | `rvnkquests.command.journal` |
-| `/quest journal view <id>` | View journal entry detail | `rvnkquests.command.journal` |
-| `/quest menu` | Open quest browser GUI | `rvnkquests.command.menu` |
-| `/quest leaderboard` | View quest leaderboards | `rvnkquests.command.leaderboard` |
+| `/quest list` | List all available quests | `rvnkquests.list` (or `rvnkquests.player`) |
+| `/quest start <quest_id>` | Start a quest | `rvnkquests.start` |
+| `/quest abandon <quest_id>` | Abandon an active quest | `rvnkquests.abandon` |
+| `/quest progress <quest_id> [player]` | View quest progress | `rvnkquests.progress` |
+| `/quest journal list` | List journal entries | `rvnkquests.journal` |
+| `/quest journal view <id>` | View journal entry detail | `rvnkquests.journal` |
+| `/quest menu` | Open quest browser GUI | `rvnkquests.menu` |
+| `/quest leaderboard [type]` | View quest leaderboards. Types: `quests`, `fastest`, `today`, `week`, `streak`, or the long names (`most_completed`, `fastest_completion`, `daily_champion`, `weekly_champion`, `streak_master`) (1.1.91, #2636) | `rvnkquests.leaderboard` |
 | `/quest track <quest_id> [--trail]` | Track a started quest's waypoint: a bossbar with label, distance and arrow, in any world. `--trail` adds a 5-second particle line (1.1.70, #2264) | `rvnkquests.track` |
 | `/quest track off` | Stop tracking; removes the bar | `rvnkquests.track` |
 | `/quest prefs waypoints <on\|off>` | Show or hide quest waypoints (default on); the tracked quest is kept | `rvnkquests.prefs` |
@@ -70,18 +70,21 @@ Run `/quest help` or read `command/QuestCommand.java` for the full list.
 
 | Command | Description | Permission |
 |---------|-------------|------------|
-| `/quest state <quest_id> <state>` | Change quest state manually | `rvnkquests.command.state` |
-| `/quest complete <quest_id>` | Force-complete a quest | `rvnkquests.command.complete` |
-| `/quest trigger <quest_id> [here\|around]` | Trigger quest at location | `rvnkquests.command.trigger` |
-| `/quest mobs list` | List active quest mobs | `rvnkquests.command.mobs` |
-| `/quest mobs kill` | Kill all active quest mobs | `rvnkquests.command.mobs` |
-| `/quest validate` | Validate quest configurations | `rvnkquests.command.validate` |
-| `/quest config` | View/edit quest config | `rvnkquests.command.config` |
-| `/quest reload` | Reload plugin configuration | `rvnkquests.command.reload` |
+| `/quest start <quest_id> <player>` | Start a quest for another player. Console, and a player naming themselves, need no extra node (1.1.91, #2633) | `rvnkquests.admin.other` |
+| `/quest abandon <quest_id> <player>` | Abandon a quest for another player (1.1.91, #2633) | `rvnkquests.admin.other` |
+| `/quest chain start <chain_id> <player>` | Start a chain for another player (1.1.91, #2633) | `rvnkquests.admin.other` |
+| `/quest state <quest_id> <state>` | Change quest state manually | `rvnkquests.state` |
+| `/quest complete <quest_id> <player>` | Force-complete a quest | `rvnkquests.admin.complete` |
+| `/quest trigger <quest_id> [here\|around]` | Trigger quest at location | `rvnkquests.admin.trigger` |
+| `/quest mobs list` | List active quest mobs | `rvnkquests.admin.mobs` |
+| `/quest mobs kill` | Kill all active quest mobs | `rvnkquests.admin.mobs` |
+| `/quest validate` | Validate quest configurations | `rvnkquests.admin.validate` |
+| `/quest config` | View/edit quest config | `rvnkquests.admin.config` |
+| `/quest reload` | Reload plugin configuration | `rvnkquests.admin.reload` |
 | `/quest reload reset` | Reload config and reinitialize all quest listeners | `rvnkquests.admin.reload` |
 | `/quest reload reseed` | Re-seed quest definitions from config then reinitialize | `rvnkquests.admin.reload` |
-| `/quest reset <quest_id> [player]` | Reset quest progress | `rvnkquests.command.reset` |
-| `/quest debug seed` | Seed quest definitions from DB | `rvnkquests.admin.seed` |
+| `/quest reset <quest_id> <player>` | Reset quest progress | `rvnkquests.admin.reset` |
+| `/quest debug seed` | Seed quest definitions from DB | `rvnkquests.admin` (for `/quest debug`) and `rvnkquests.admin.seed` |
 | `/quest debug fire <quest_id> <component> <player>` | Run one component's advance and its `on_advance`. Dev/test: any target. Other tiers: only a target with `rvnkcore.qa.subject`. Audited at INFO (1.1.69, #2265) | `rvnkquests.admin` |
 | `/quest reward list <quest_id>` | List rewards, with `[once: server]` tags and fired records | `rvnkquests.admin.edit` |
 | `/quest reward reset-once <quest_id> [reward_id]` | Let `once: server` rewards fire again (1.1.69, #2268) | `rvnkquests.admin.edit` |
@@ -163,30 +166,47 @@ public class MyQuestPlugin extends JavaPlugin {
 
 ## Permissions
 
-### Default Permissions
+Nodes as declared in `src/main/resources/plugin.yml`. The command table above names the node each
+command checks. There is no `rvnkquests.command.*` node.
 
 | Permission | Description | Default |
 |------------|-------------|---------|
-| `rvnkquests.command.list` | List available quests | `true` |
-| `rvnkquests.command.start` | Start quests | `true` |
-| `rvnkquests.command.abandon` | Abandon quests | `true` |
-| `rvnkquests.command.progress` | View quest progress | `true` |
-| `rvnkquests.command.journal` | Quest journal access | `true` |
-| `rvnkquests.command.menu` | Quest browser GUI | `true` |
-| `rvnkquests.command.leaderboard` | View leaderboards | `true` |
-| `rvnkquests.command.state` | Modify quest states | `op` |
-| `rvnkquests.command.complete` | Force-complete quests | `op` |
-| `rvnkquests.command.trigger` | Trigger quests manually | `op` |
-| `rvnkquests.command.mobs` | Manage quest mobs | `op` |
-| `rvnkquests.command.validate` | Validate configurations | `op` |
-| `rvnkquests.command.config` | View/edit config | `op` |
-| `rvnkquests.command.reload` | Reload configuration | `op` |
-| `rvnkquests.admin.reload` | Reload with reset/reseed options | `op` |
-| `rvnkquests.command.reset` | Reset quest progress | `op` |
-| `rvnkquests.command.seed` | Seed quest definitions | `op` |
-| `rvnkquests.journal.staff` | Assign/unassign quests for players | `op` |
-| `rvnkquests.journal.other` | View other players' journals | `op` |
-| `rvnkquests.journal.remove` | Delete journal entries | `op` |
+| `rvnkquests.quest` | Base permission for `/quest` | `true` |
+| `rvnkquests.list` | `/quest list` | `true` |
+| `rvnkquests.menu` | `/quest menu` | `true` |
+| `rvnkquests.start` | `/quest start` for yourself | `true` |
+| `rvnkquests.abandon` | `/quest abandon` for yourself | `true` |
+| `rvnkquests.progress` | `/quest progress` | `true` |
+| `rvnkquests.journal` | `/quest journal` | `true` |
+| `rvnkquests.party` | `/quest party` | `true` |
+| `rvnkquests.leaderboard` | `/quest leaderboard` | `true` |
+| `rvnkquests.chain` | `/quest chain` | `true` |
+| `rvnkquests.prefs` | `/quest prefs` | `true` |
+| `rvnkquests.track` | `/quest track` | `true` |
+| `rvnkquests.player` | General player access (also opens `/quest list`) | `true` |
+| `rvnkquests.item` | `/quest item` | `op` |
+| `rvnkquests.state` | `/quest state` | `op` |
+| `rvnkquests.trigger` | Declared for `/quest trigger`, but the command checks `rvnkquests.admin.trigger`, which is not declared (op only) | `op` |
+| `rvnkquests.menu.other` | `/quest menu <filter> <player>` | `op` |
+| `rvnkquests.journal.other` | `/quest journal` for other players | `op` |
+| `rvnkquests.journal.remove` | `/quest journal remove` | `op` |
+| `rvnkquests.journal.staff` | `/quest journal assign\|unassign` | `op` |
+| `rvnkquests.admin` | Catch-all admin: `/quest debug`, `/quest chain reset`, `/quest track` for others | `op` |
+| `rvnkquests.admin.other` | `/quest start\|abandon <quest> <player>` and `/quest chain start <chain> <player>` for another player (1.1.91, #2633) | `op` |
+| `rvnkquests.admin.complete` | `/quest complete` | `op` |
+| `rvnkquests.admin.reset` | `/quest reset` | `op` |
+| `rvnkquests.admin.objective` | `/quest objective` | `op` |
+| `rvnkquests.admin.reload` | `/quest reload` | `op` |
+| `rvnkquests.admin.mobs` | `/quest mobs` | `op` |
+| `rvnkquests.admin.config` | `/quest config` | `op` |
+| `rvnkquests.admin.validate` | `/quest validate` | `op` |
+| `rvnkquests.admin.create` | `/quest create` | `op` |
+| `rvnkquests.admin.delete` | `/quest delete` | `op` |
+| `rvnkquests.admin.edit` | `/quest edit`, `/quest reward` | `op` |
+| `rvnkquests.admin.export` | `/quest export` | `op` |
+| `rvnkquests.admin.import` | `/quest import` | `op` |
+| `rvnkquests.admin.debug` | `/quest debug setstate` | `op` |
+| `rvnkquests.admin.seed` | `/quest debug seed` | `op` |
 
 ## Integration
 
@@ -497,33 +517,6 @@ A classic dungeon crawl scenario featuring a ghostly NPC and hidden treasure.
 - Uses region-based triggers for quest start.
 - Ghostly NPC uses particle or text events for ambiance.
 - Custom pickaxe with unique NBT/lore indicating it can break quest-specific blocks.
-
-## Commands
-
-| Command                                | Description                     | Permission                  |
-|----------------------------------------|---------------------------------|-----------------------------|
-| `/quest list`                          | List all available quests      | `rvnkquests.command.list`   |
-| `/quest start <quest_id>`              | Start a quest                  | `rvnkquests.command.start`  |
-| `/quest abandon <quest_id>`            | Abandon an active quest        | `rvnkquests.command.abandon`|
-| `/quest complete <quest_id>`           | Force-complete a quest (admin) | `rvnkquests.command.complete`|
-| `/quest state <quest_id> <state>`      | Change a quest's state         | `rvnkquests.command.state`  |
-| `/quest progress <quest_id> [player]`  | View quest progress            | `rvnkquests.command.progress`|
-| `/quest journal [list\|view\|remove]`  | Quest journal operations       | `rvnkquests.command.journal`|
-| `/quest journal assign <quest_id> <player>` | Assign quest to player (staff) | `rvnkquests.journal.staff` |
-| `/quest journal unassign <quest_id> <player>` | Remove journal entries for quest (staff) | `rvnkquests.journal.staff` |
-| `/quest mobs [list\|kill]`             | List/kill active quest mobs    | `rvnkquests.command.mobs`   |
-| `/quest trigger <quest_id> [here\|around]` | Trigger a quest            | `rvnkquests.command.trigger`|
-| `/quest validate`                      | Validate quest configurations  | `rvnkquests.command.validate`|
-| `/quest menu`                          | Open quest browser GUI         | `rvnkquests.command.menu`   |
-| `/quest leaderboard`                   | View quest leaderboards        | `rvnkquests.command.leaderboard`|
-| `/quest config`                        | View/edit quest config         | `rvnkquests.command.config` |
-| `/quest journal assign <quest_id> <player>` | Assign quest to player (staff, offline-capable) | `rvnkquests.journal.staff` |
-| `/quest journal unassign <quest_id> <player>` | Clear journal entries, preserve progress (staff) | `rvnkquests.journal.staff` |
-| `/quest reload`                        | Reload plugin configuration    | `rvnkquests.admin.reload`   |
-| `/quest reload reset`                  | Reload + reinitialize quest listeners | `rvnkquests.admin.reload` |
-| `/quest reload reseed`                 | Re-seed DB definitions + reinitialize | `rvnkquests.admin.reload` |
-| `/quest reset <quest_id> [player]`     | Reset quest progress           | `rvnkquests.command.reset`  |
-| `/quest debug seed`                    | Seed quest definitions from DB | `rvnkquests.admin.seed`     |
 
 ## Configuration
 

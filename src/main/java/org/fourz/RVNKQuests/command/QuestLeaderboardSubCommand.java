@@ -133,7 +133,7 @@ public class QuestLeaderboardSubCommand extends BaseSubCommand {
      */
     private String getAvailableTypes() {
         return Arrays.stream(LeaderboardType.values())
-                .map(type -> type.name().toLowerCase())
+                .map(type -> type.getAlias() + " (" + type.name().toLowerCase() + ")")
                 .collect(Collectors.joining(", "));
     }
 
@@ -143,7 +143,7 @@ public class QuestLeaderboardSubCommand extends BaseSubCommand {
             // Tab complete leaderboard types
             String partial = args[0].toLowerCase();
             return Arrays.stream(LeaderboardType.values())
-                    .map(type -> type.name().toLowerCase())
+                    .flatMap(type -> java.util.stream.Stream.of(type.getAlias(), type.name().toLowerCase()))
                     .filter(name -> name.startsWith(partial))
                     .collect(Collectors.toList());
         }
