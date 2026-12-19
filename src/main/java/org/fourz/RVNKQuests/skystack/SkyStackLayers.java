@@ -24,7 +24,17 @@ public final class SkyStackLayers {
     private static final Pattern NUMBER = Pattern.compile("^\\d{1,6}$");
     private static final Pattern DEEP_SPEC = Pattern.compile("^deep_?(\\d{1,6})$");
 
+    /** A whole number stored through JSON comes back as "0.0" (quest metadata, #2704); read it as "0". */
+    private static final Pattern WHOLE_DECIMAL = Pattern.compile("^(\\d{1,6})\\.0+$");
+
     private SkyStackLayers() { }
+
+    /** Trims, lower-cases and turns a JSON-widened whole number ("2.0") back into "2". */
+    static String normalize(String spec) {
+        String s = spec.trim().toLowerCase(Locale.ROOT);
+        Matcher m = WHOLE_DECIMAL.matcher(s);
+        return m.matches() ? m.group(1) : s;
+    }
 
     /**
      * @param spec  the layer option, or null for any layer
@@ -34,7 +44,7 @@ public final class SkyStackLayers {
     public static boolean matches(String spec, String world) {
         if (spec == null || spec.isBlank()) return true;
         if (world == null) return false;
-        String s = spec.trim().toLowerCase(Locale.ROOT);
+        String s = normalize(spec);
         String w = world.toLowerCase(Locale.ROOT);
         if (NUMBER.matcher(s).matches()) {
             Matcher m = SKY.matcher(w);
@@ -54,7 +64,7 @@ public final class SkyStackLayers {
     /** @return a short label for logs and preflight: "any layer", "sky layer 2", "the ground", ... */
     public static String describe(String spec) {
         if (spec == null || spec.isBlank()) return "any layer";
-        String s = spec.trim().toLowerCase(Locale.ROOT);
+        String s = normalize(spec);
         if (NUMBER.matcher(s).matches()) return "sky layer " + Integer.parseInt(s);
         if ("ground".equals(s)) return "the ground";
         Matcher d = DEEP_SPEC.matcher(s);

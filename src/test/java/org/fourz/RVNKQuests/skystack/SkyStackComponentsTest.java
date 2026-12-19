@@ -84,6 +84,12 @@ class SkyStackComponentsTest {
         assertFalse(SkyStackLayers.matches("2", null));
         assertEquals("sky layer 2", SkyStackLayers.describe("2"));
         assertEquals("any layer", SkyStackLayers.describe(null));
+        // A layer stored as quest metadata comes back from JSON as a double (Dev 2026-12-19, #2704)
+        assertTrue(SkyStackLayers.matches("0.0", "shadowmere_sky_0"));
+        assertTrue(SkyStackLayers.matches("2.0", "hallow_sky_2"));
+        assertFalse(SkyStackLayers.matches("0.0", "shadowmere"));
+        assertFalse(SkyStackLayers.matches("0.5", "shadowmere_sky_0"));
+        assertEquals("sky layer 0", SkyStackLayers.describe("0.0"));
     }
 
     @Test
