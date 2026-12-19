@@ -11,9 +11,11 @@ db/
 ├── README.md                           # This file
 ├── V2__add_leaderboard_cache.sql       # MySQL migration
 ├── V3__add_once_rewards.sql            # MySQL migration (#2268)
+├── V4__add_player_flags.sql            # MySQL migration (#2702)
 └── sqlite/
     ├── V2__add_leaderboard_cache.sql   # SQLite migration
-    └── V3__add_once_rewards.sql        # SQLite migration (#2268)
+    ├── V3__add_once_rewards.sql        # SQLite migration (#2268)
+    └── V4__add_player_flags.sql        # SQLite migration (#2702)
 ```
 
 ## Migration Naming Convention
@@ -86,6 +88,26 @@ The base schema is located in `src/main/resources/schema/` and includes:
 
 **Rollback:** `DROP TABLE IF EXISTS quest_once_rewards;` — every `once: server` reward then fires
 again on its next completion.
+
+### V4: Add Per-Player Quest Flags (2026-12-19, RVNKQuests 1.1.94, #2702)
+
+**Purpose:** an NPC_DIALOGUE reply can set or clear a flag, and a later reply can show only when a
+flag is set (or not set).
+
+**Files:**
+- `V4__add_player_flags.sql` (MySQL)
+- `sqlite/V4__add_player_flags.sql` (SQLite)
+
+**Changes:**
+- Added `quest_player_flags` (`player_uuid`, `quest_id`, `flag`, `set_at` epoch millis), primary
+  key `(player_uuid, quest_id, flag)`.
+- Same delivery as V3: the `CREATE TABLE IF NOT EXISTS` is in both schema files and the table is in
+  `DatabaseManager.BASE_TABLE_NAMES`. No manual step is needed.
+- A set is `INSERT IGNORE` / `INSERT OR IGNORE`; a clear is `DELETE`. Resetting, abandoning or
+  repeating a quest deletes that player's rows for the quest.
+- YAML mode keeps the same data in `player_flags.yml`.
+
+**Rollback:** `DROP TABLE IF EXISTS quest_player_flags;` — every dialogue flag is forgotten.
 
 ## Database Platform Differences
 

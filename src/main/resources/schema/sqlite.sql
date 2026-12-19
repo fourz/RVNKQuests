@@ -65,6 +65,16 @@ CREATE TABLE IF NOT EXISTS quest_once_rewards (
     PRIMARY KEY (quest_id, reward_id)
 );
 
+-- Per-player quest flags (#2702, NPC_DIALOGUE; migration V4). INSERT OR IGNORE sets, DELETE clears.
+CREATE TABLE IF NOT EXISTS quest_player_flags (
+    player_uuid TEXT NOT NULL,
+    quest_id TEXT NOT NULL,
+    flag TEXT NOT NULL,
+    set_at INTEGER NOT NULL,
+
+    PRIMARY KEY (player_uuid, quest_id, flag)
+);
+
 -- ==================== Quest Definition Tables ====================
 
 -- Quest definitions - the template/blueprint for each quest
