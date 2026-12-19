@@ -153,6 +153,7 @@ public class QuestChainSubCommand extends BaseSubCommand {
         String chainId = args[0];
         Player target = resolveTarget(sender, args, 1);
         if (target == null) return;
+        if (!checkOtherPlayerPermission(sender, target, "start a chain")) return;
 
         chainService.startChain(target.getUniqueId(), chainId)
             .thenAccept(result -> Bukkit.getScheduler().runTask(plugin, () -> {

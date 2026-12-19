@@ -19,7 +19,7 @@ import java.util.stream.Collectors;
  *
  * <p>Usage: /quest abandon <quest_id> [player]</p>
  * <ul>
- *   <li>If player specified: Abandon quest for that player (admin/console)</li>
+ *   <li>If player specified: Abandon quest for that player (needs rvnkquests.admin.other unless console or self, #2633)</li>
  *   <li>If no player: Abandon quest for sender (player-only context)</li>
  * </ul>
  *
@@ -68,6 +68,9 @@ public class QuestAbandonSubCommand extends BaseSubCommand {
             targetPlayer = Bukkit.getPlayer(args[1]);
             if (targetPlayer == null) {
                 sendErrorMessage(sender, "Player not found or not online: " + args[1]);
+                return true;
+            }
+            if (!checkOtherPlayerPermission(sender, targetPlayer, "abandon a quest")) {
                 return true;
             }
         } else if (sender instanceof Player) {

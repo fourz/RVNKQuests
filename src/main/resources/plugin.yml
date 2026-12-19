@@ -103,6 +103,9 @@ permissions:
   rvnkquests.admin.objective:
     description: Edit individual objective progress (/quest objective)
     default: op
+  rvnkquests.admin.other:
+    description: Start, abandon or chain-start quests for another player (/quest start|abandon <quest> <player>, /quest chain start <chain> <player>) (#2633)
+    default: op
 
   # ── Admin — system management ─────────────────────────────────────────────
   rvnkquests.admin.reload:
