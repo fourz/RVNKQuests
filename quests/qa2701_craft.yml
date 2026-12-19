@@ -8,7 +8,7 @@ metadata:
   # Console setup, before the run:
   #   quest import qa2701_craft
   #   quest reset qa2701_craft wizardofire
-  #   quest trigger wizardofire qa2701_craft                (start: QUEST_ACTIVE)
+  #   quest trigger wizardofire qa2701_craft --force                (start: QUEST_ACTIVE; without --force it stops at TRIGGER_FOUND)
   #   execute in minecraft:<world> run setblock X Y Z minecraft:crafting_table   (next to the bot)
   #   item replace entity wizardofire hotbar.0 with minecraft:oak_log 1
   # Step: the bot opens the crafting table, moves the log into the grid and takes the 4 planks; at 4 the quest completes.
