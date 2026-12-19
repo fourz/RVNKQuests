@@ -1,0 +1,59 @@
+quest_id: qa2701_skystack
+name: QA Sky Ladder
+description: Dev QA only (#2704) - do not deploy to Event or production. Climb from the ground of a
+  sky stack to its first sky layer, then fall back down to the ground.
+repeatable: true
+cooldown_minutes: 0
+metadata:
+  # Dev QA fixture for #2704 (SKYSTACK_ASCEND + SKYSTACK_DESCEND). Stack: shadowmere (2 layers on
+  # Dev, 2026-12-19). If it has another name, change `stack:` in both objectives; preflight
+  # (/quest debug preflight qa2701_skystack --no-load) lists the stack's layers.
+  # Console setup, before the run (<ground> = the stack's plain overworld, X Z = an open spot):
+  #   quest import qa2701_skystack
+  #   quest reset qa2701_skystack wizardofire
+  #   quest trigger wizardofire qa2701_skystack                 (start: QUEST_ACTIVE)
+  #   execute in minecraft:<ground> run setblock X 318 Z minecraft:glass
+  #   execute in minecraft:<ground> run setblock X+1 318 Z minecraft:glass
+  #   item replace entity wizardofire hotbar.0 with minecraft:stone 4
+  # Steps:
+  #   obj_climb  the bot stands on the glass at Y 319, not flying, and places stone on the second
+  #              glass block (Y 319 = the build ceiling): RVNKWorlds lifts it to <stack>_sky_0
+  #   obj_fall   in the sky layer, a tp to Y -40 makes it fall below Y -32: RVNKWorlds drops it to
+  #              the ground; the quest completes
+  # Proof: /quest progress qa2701_skystack wizardofire shows COMPLETED.
+  # Clean up: execute in minecraft:<ground> run fill X 318 Z X+1 319 Z minecraft:air
+  start_trigger: quest trigger
+  components:
+    trig_start:
+      type: COMMAND
+      required_state: NOT_STARTED
+      advance_state: QUEST_ACTIVE
+      description: Started by the QA run (quest trigger)
+    obj_climb:
+      objective_type: SKYSTACK_ASCEND
+      stack: shadowmere
+      layer: 0
+      required_state: QUEST_ACTIVE
+      advance_state: OBJECTIVE_FOUND
+      description: Climb to the first sky layer
+      advance_message: "&7QA #2704: &fascended to sky layer 0 - now fall back down."
+    obj_fall:
+      objective_type: SKYSTACK_DESCEND
+      stack: shadowmere
+      layer: ground
+      required_state: OBJECTIVE_FOUND
+      advance_state: COMPLETED
+      description: Fall back to the ground
+      advance_message: "&7QA #2704: &fdescended to the ground - quest complete."
+  state_mapping:
+    NOT_STARTED:
+    - trig_start
+    QUEST_ACTIVE:
+    - obj_climb
+    OBJECTIVE_FOUND:
+    - obj_fall
+rewards:
+  qa2701_skystack_xp:
+    type: EXPERIENCE
+    value: points
+    amount: 5

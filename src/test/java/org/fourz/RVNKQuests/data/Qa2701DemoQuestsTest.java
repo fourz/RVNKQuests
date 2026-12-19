@@ -68,4 +68,13 @@ class Qa2701DemoQuestsTest {
         assertEquals("qa2701_gate", flag.value());
         assertEquals(Map.of("world", "world", "flag", "mob-spawning", "flag_value", "deny"), flag.metadata());
     }
+
+    @Test
+    void skyStackDemo(@TempDir Path dir) throws Exception {
+        QuestDTO q = load(dir, "qa2701_skystack");
+        assertWellFormed(q);
+        assertEquals("SKYSTACK_ASCEND", components(q).get("obj_climb").get("objective_type"));
+        assertEquals("SKYSTACK_DESCEND", components(q).get("obj_fall").get("objective_type"));
+        assertEquals("ground", components(q).get("obj_fall").get("layer"));
+    }
 }

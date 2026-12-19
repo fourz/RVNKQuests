@@ -342,6 +342,13 @@ public class QuestComponentFactory {
             case REGION_ENTER -> regionApiPresent("REGION_ENTER")
                 ? new org.fourz.RVNKQuests.region.GenericRegionEnterComponent(plugin, quest, config,
                     org.fourz.RVNKQuests.region.GenericRegionEnterComponent.Mode.OBJECTIVE) : null;
+            // #2704: RVNKWorlds sky-stack traversal, relayed by SkyStackBridge (soft dependency).
+            case SKYSTACK_ASCEND -> skyStackActive("SKYSTACK_ASCEND")
+                ? new org.fourz.RVNKQuests.skystack.GenericSkyStackObjective(plugin, quest, config,
+                    org.fourz.RVNKQuests.skystack.SkyStackTraverseEvent.Direction.ASCEND) : null;
+            case SKYSTACK_DESCEND -> skyStackActive("SKYSTACK_DESCEND")
+                ? new org.fourz.RVNKQuests.skystack.GenericSkyStackObjective(plugin, quest, config,
+                    org.fourz.RVNKQuests.skystack.SkyStackTraverseEvent.Direction.DESCEND) : null;
             default -> null;
         };
     }
@@ -374,6 +381,16 @@ public class QuestComponentFactory {
             return false;
         }
         return true;
+    }
+
+    /** False, with a warning naming the quest, when RVNKWorlds' sky-stack events are not relayed. */
+    private boolean skyStackActive(String typeName) {
+        if (org.fourz.RVNKQuests.skystack.SkyStackBridge.isActive()) {
+            return true;
+        }
+        logger.warning("Quest '" + quest.getId() + "': " + typeName + " needs RVNKWorlds with sky-stack events"
+            + " - component skipped");
+        return false;
     }
 
     /** False, with a warning naming the quest, when RVNKCore has no NPC bridge (pre-1.5.99). */

@@ -913,6 +913,45 @@ Player finds a structure identified by block material composition within a detec
 | `detection_materials` | String | Comma-separated list of Bukkit Material names |
 | `min_blocks` | Integer | Minimum matching blocks required to count as discovered |
 
+### REGION_ENTER (objective)
+
+The objective form of the [REGION_ENTER trigger](#region_enter): `objective_type: REGION_ENTER`,
+same `region` and `world`, defaults `required_state: QUEST_ACTIVE` and
+`advance_state: OBJECTIVE_FOUND` (#2703).
+
+### SKYSTACK_ASCEND / SKYSTACK_DESCEND
+
+*(1.1.92, #2704)* Player climbs up (`SKYSTACK_ASCEND`) or falls down (`SKYSTACK_DESCEND`) one layer of
+an RVNKWorlds sky stack.
+
+```yaml
+obj_climb:
+  objective_type: SKYSTACK_ASCEND
+  stack: hallow          # the sky-stack world group
+  layer: 1               # optional: arrive in hallow_sky_1
+  advance_state: OBJECTIVE_FOUND
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `stack` | String | **Required.** The RVNKWorlds world group that holds the stack (`/world group list`). Any case. |
+| `layer` | String/Integer | Optional. The layer the player **arrives in**: a number `n` (the world ending in `_sky_<n>`; 0 is just above the ground), `ground` (the plain overworld), `deep_<n>` (the world ending in `_deep_<n>`), or an exact world name. Omitted: any layer. |
+| `required_state` | String | Default `QUEST_ACTIVE`. |
+| `advance_state` | String | Default `OBJECTIVE_FOUND`. |
+| `description`, `advance_message`, `on_advance`, `waypoint` | | As for every component. |
+
+- **How it hears the move.** RVNKWorlds fires `PlayerSkyStackAscendEvent` / `PlayerSkyStackDescentEvent`
+  just before it moves a player between layers: an ascent when a block is placed at the build ceiling
+  or a flying player passes it, a descent when a player falls below Y -32 of a sky layer or places a
+  block in the floor band. RVNKQuests does not compile against RVNKWorlds; a small relay
+  (`SkyStackBridge`) listens to those two events by class name at MONITOR and fires RVNKQuests' own
+  `SkyStackTraverseEvent`. A cancelled RVNKWorlds event never reaches the objective.
+- **Soft dependency.** Without RVNKWorlds (or with an RVNKWorlds that has no sky-stack events) the
+  startup log says `Sky-stack objectives inactive`, and the factory skips each component with a
+  warning naming the quest. A PlugMan reload of RVNKWorlds re-attaches the relay.
+- **Preflight** checks that `stack` is a world group with an enabled sky stack, and that a layer
+  matches `layer`: `SKYSTACK_ASCEND stack hallow [hallow_sky_2, hallow_sky_1, hallow_sky_0, hallow], sky layer 1`.
+
 ---
 
 ## 6. Reward Types

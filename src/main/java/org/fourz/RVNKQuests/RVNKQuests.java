@@ -199,6 +199,9 @@ public class RVNKQuests extends JavaPlugin {
             // NPC bridge (#2214) - before quests register, so their key check can be scheduled
             initNpcBridge();
 
+            // Sky-stack relay (#2704) - before quests register, so SKYSTACK_* components are built
+            org.fourz.RVNKQuests.skystack.SkyStackBridge.install(this, LogManager.getInstance(this, "SkyStackBridge"));
+
             // quest debug fire checks rvnkcore.qa.subject on the target (#2265)
             registerQaSubjectPermission();
 

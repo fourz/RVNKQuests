@@ -104,6 +104,18 @@ public enum ObjectiveType {
     REGION_ENTER,
 
     /**
+     * Climb up a layer of an RVNKWorlds sky stack (#2704). Config: stack, layer (optional: the layer
+     * arrived in). Needs RVNKWorlds (soft dependency).
+     */
+    SKYSTACK_ASCEND,
+
+    /**
+     * Fall down a layer of an RVNKWorlds sky stack (#2704). Config: stack, layer (optional: the layer
+     * arrived in). Needs RVNKWorlds (soft dependency).
+     */
+    SKYSTACK_DESCEND,
+
+    /**
      * Custom objective with plugin-defined behavior.
      * Target: Custom identifier
      */

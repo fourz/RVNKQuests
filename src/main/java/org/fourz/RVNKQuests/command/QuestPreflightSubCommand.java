@@ -192,6 +192,15 @@ public class QuestPreflightSubCommand extends BaseSubCommand {
             checkDungeon(id, kindForNpc, str(config.get("dungeon")), findings);
             return;
         }
+        if ("SKYSTACK_ASCEND".equalsIgnoreCase(kindForNpc) || "SKYSTACK_DESCEND".equalsIgnoreCase(kindForNpc)) {
+            // #2704: the stack must be an RVNKWorlds group with an enabled sky stack (and the layer).
+            String msg = org.fourz.RVNKQuests.skystack.SkyStackBridge.describe(str(config.get("stack")),
+                    str(config.get("layer")));
+            Severity sev = msg.startsWith("ok:") ? Severity.OK
+                    : msg.startsWith("unverified:") ? Severity.UNVERIFIED : Severity.BLOCKER;
+            findings.add(new Finding(sev, id, kindForNpc + " " + msg.substring(msg.indexOf(':') + 1).trim()));
+            return;
+        }
         if ("REGION_ENTER".equalsIgnoreCase(kindForNpc)) {
             checkRegion(id, kindForNpc, str(config.get("world")), str(config.get("region")), null, findings);
             return;
