@@ -709,24 +709,17 @@ fallback line).
 
 ---
 
-## 10. Open questions for Derek
+## 10. Decisions (Derek, 2026-12-19)
 
-1. **Do a quest's flags clear when the quest is reset, abandoned or repeated?**
-   Recommended: **yes**, the same as `path_choice`, which is deleted with the progress row. A
-   later quest that needs to remember a choice reads the earlier quest's flag, and that quest is
-   not reset in normal play.
-2. **A reply whose condition fails: hide it, or show it grey?**
-   Recommended: **hide by default**; the author adds `locked_text` to show a grey line with a
-   hint. Hidden keeps secrets secret; grey teaches the player what to bring.
-3. **Two quests talk through the same NPC at the same time: pick one, or show a topic list?**
-   Recommended: **pick one** (higher state, then quest id) and warn in preflight. A topic list
-   ("Ask about: Lamps / The courier") can come later on the same `/quest say` command.
-4. **Close a conversation when the player walks away?**
-   Recommended: **check distance only at `/quest say`** (default 8 blocks, `max_distance: 0` turns
-   it off), not on every move. A move listener costs more and gives the same result for the
-   player.
-5. **Widen the bot allowlist for this?** `/quest say` and `/rvnk npc click <key> wizardofire
-   right` (the bot clicks only as itself).
-   Recommended: **yes, both.** `/quest say` changes only the bot's own quest state. `npc click`
-   fires an NPC event for the bot only and is already gated by `NpcClickGate`. Without it, the
-   deploy+qa session must type the clicks from the console in the middle of a run.
+All five open questions were decided as recommended:
+
+1. **Flags clear** when their quest is reset, abandoned or repeated, the same as `path_choice`. Later
+   quests read an earlier quest's flags; that quest is not reset in normal play.
+2. **A reply whose condition fails is hidden** by default. The author adds `locked_text` to show a
+   grey hint line instead.
+3. **Two quests on one NPC: pick one** (higher state, then quest id), with a preflight warning. A
+   topic list can come later on the same `/quest say`.
+4. **Distance is checked only at `/quest say`** (default 8 blocks, `max_distance: 0` turns it off).
+   No move listener.
+5. **The bot allowlist widens** for `/quest say` and `/rvnk npc click <key> wizardofire right`
+   (both act only on the bot). The `qa_run.py` change is in the parent repo.
