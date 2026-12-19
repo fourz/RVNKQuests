@@ -1,25 +1,24 @@
 quest_id: tfah_zeal_arrival
 name: The Breach Point
-description: Two lecterns stand by the portal you came through. Read THE BREACH, then find the old centre of the dead city.
+description: A lectern by the portal you came through holds THE BREACH. Read it, then find the old centre of the dead city.
 repeatable: false
 cooldown_minutes: 0
 metadata:
   chain: tfah_zeal
   chapter: 1
-  start_trigger: THE BREACH, on the lecterns beside the Zeal portal
+  start_trigger: THE BREACH, on the [Tome] lectern beside the Zeal portal
   waypoints: auto
   state_mapping:
     NOT_STARTED:
-    - arr_lectern_a
-    - arr_lectern_b
+    - arr_lectern
     TRIGGER_FOUND:
     - arr_reach
   required_worlds:
   - zeal
   components:
-    # Lectern start (#1886): either of the two lecterns that already hold THE BREACH,
-    # 5 blocks south of the Zeal portal. Arrival alone no longer starts the quest.
-    arr_lectern_a:
+    # Lectern start (#1886): the [Tome] lectern for THE BREACH, 5 blocks south of the
+    # Zeal portal (Derek, 2026-12-19). Arrival alone no longer starts the quest.
+    arr_lectern:
       type: STRUCTURE_INTERACT
       block_type: LECTERN
       world: zeal
@@ -31,18 +30,7 @@ metadata:
       advance_message: '&7Zeal. Nobody has swept this street in twelve years. &fThe
         Ruined Commons lie east, past the trees - the paved ground at the old centre.
         Stand in it.'
-    arr_lectern_b:
-      type: STRUCTURE_INTERACT
-      block_type: LECTERN
-      world: zeal
-      x: -174.0
-      y: 64.0
-      z: 260.0
-      required_state: NOT_STARTED
-      advance_state: TRIGGER_FOUND
-      advance_message: '&7Zeal. Nobody has swept this street in twelve years. &fThe
-        Ruined Commons lie east, past the trees - the paved ground at the old centre.
-        Stand in it.'
+      already_past_message: ''   # a second read says nothing (#1886)
     # The paved plaza (x -157..-142, z 260..266, ground y 61), about 24 blocks east
     # of the lecterns and the arrival point, so the beat is a real walk (#1886).
     arr_reach:
