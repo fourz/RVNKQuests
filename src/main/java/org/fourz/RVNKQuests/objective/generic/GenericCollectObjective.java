@@ -1,5 +1,6 @@
 package org.fourz.RVNKQuests.objective.generic;
 
+import org.fourz.RVNKQuests.util.MoveGuard;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -35,6 +36,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * </ul>
  */
 public class GenericCollectObjective implements Listener {
+
+    private final MoveGuard.Throttle moveThrottle = new MoveGuard.Throttle();
 
     private final RVNKQuests plugin;
     private final DataDrivenQuest quest;
@@ -110,6 +113,9 @@ public class GenericCollectObjective implements Listener {
     @EventHandler
     public void onPlayerMove(PlayerMoveEvent event) {
         if (event.getTo() == null) return;
+        // Reads more than position (inventory / a moving NPC): every block change, plus at most
+        // one check per 500 ms while standing, so a completion still lands without a step (#1854)
+        if (!moveThrottle.allow(event)) return;
         checkCollect(event.getPlayer(), event.getTo());
     }
 

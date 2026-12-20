@@ -1,5 +1,6 @@
 package org.fourz.RVNKQuests.trigger.generic;
 
+import org.fourz.RVNKQuests.util.MoveGuard;
 import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
@@ -30,6 +31,8 @@ import java.util.Map;
  */
 public class GenericEntityProximityTrigger implements Listener {
 
+    private final MoveGuard.Throttle moveThrottle = new MoveGuard.Throttle();
+
     private final DataDrivenQuest quest;
     private final LogManager logger;
 
@@ -59,6 +62,9 @@ public class GenericEntityProximityTrigger implements Listener {
     @EventHandler
     public void onPlayerMove(PlayerMoveEvent event) {
         if (event.getTo() == null) return;
+        // Reads more than position (inventory / a moving NPC): every block change, plus at most
+        // one check per 500 ms while standing, so a completion still lands without a step (#1854)
+        if (!moveThrottle.allow(event)) return;
         checkEntityProximity(event.getPlayer());
     }
 
