@@ -1,5 +1,6 @@
 package org.fourz.RVNKQuests.objective.generic;
 
+import org.fourz.RVNKQuests.util.MoveGuard;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
@@ -77,6 +78,7 @@ public class GenericReachObjective implements Listener {
     @EventHandler
     public void onPlayerMove(PlayerMoveEvent event) {
         if (event.getTo() == null) return;
+        if (!MoveGuard.changedBlock(event)) return; // position-only check: same block, same answer (#1854)
         checkReach(event.getPlayer(), event.getTo());
     }
 

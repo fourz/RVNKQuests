@@ -65,6 +65,25 @@ public abstract class AbstractQuest implements Quest {
      */
     private final Map<UUID, QuestState> stateCache = new ConcurrentHashMap<>();
 
+    /** Last "trigger blocked" debug line per player (#1854); written from the async write chain. */
+    private final java.util.concurrent.ConcurrentHashMap<UUID, Long> prereqBlockLogged =
+        new java.util.concurrent.ConcurrentHashMap<>();
+    private static final long PREREQ_BLOCK_LOG_INTERVAL_MS = 30_000;
+
+    /** True at most once per {@link #PREREQ_BLOCK_LOG_INTERVAL_MS} per player for this quest. */
+    boolean shouldLogPrereqBlock(UUID playerUuid) {
+        long now = System.currentTimeMillis();
+        boolean[] log = {false};
+        prereqBlockLogged.compute(playerUuid, (k, last) -> {
+            if (last == null || now - last >= PREREQ_BLOCK_LOG_INTERVAL_MS) {
+                log[0] = true;
+                return now;
+            }
+            return last;
+        });
+        return log[0];
+    }
+
     /**
      * Feedback for party members blocked by an unmet prerequisite (#1982). Per-quest instance so
      * the 20s per-player cooldown is scoped per quest — a blocked member near a movement trigger
@@ -501,8 +520,12 @@ public abstract class AbstractQuest implements Quest {
                 if (startEdge) {
                     return arePrerequisitesMet(playerUuid).thenCompose(met -> {
                         if (!met) {
-                            logger.debug("Quest " + questId + " trigger blocked for " + playerUuid
-                                + " - prerequisites not met");
+                            // Once per player per 30 s: a blocked player near a movement trigger
+                            // re-fires on every step (#1854). The trace below still sees every one.
+                            if (shouldLogPrereqBlock(playerUuid)) {
+                                logger.debug("Quest " + questId + " trigger blocked for " + playerUuid
+                                    + " - prerequisites not met (repeats within 30 s not logged)");
+                            }
                             trace(playerUuid, currentState, newState, QuestTrace.Decision.PREREQ_BLOCKED,
                                 "prerequisites not COMPLETED: "
                                     + String.join(", ", getPrerequisiteQuestIds()), checkpoint);
