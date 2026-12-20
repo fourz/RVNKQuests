@@ -320,7 +320,9 @@ in section 5, Example 4, and section 13 (dialogue and placeholders). Sample ques
 - **Dialogue:** components never send chat. They report to `NpcInteractionCoordinator`, which runs
   at `MONITOR` and sends one line per click from the RVNKLore entry
   `npc_<key>_<offer|active|done|locked>`. Priority: `done` > `offer` > `active` > `locked`.
-  No entry or no RVNKLore means silence.
+  No entry or no RVNKLore means silence. *(1.1.95, #2696)* A repeat event for the same player, NPC
+  key and click type within 250 ms speaks nothing (`setDuplicateClickWindow`, set by the plugin; 0 in
+  unit tests): one real click can arrive as two events.
 - **Locked (1.1.68, #2249):** when nothing else applies, the NPC plays `npc_<key>_locked` if a quest
   with a component for that key is `NOT_STARTED` and has a prerequisite that is not `COMPLETED`.
   This holds for **any** NPC component of the quest, not only one on the gated
