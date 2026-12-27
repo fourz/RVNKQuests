@@ -2,6 +2,12 @@
 
 **Team training, onboarding, and workflow documentation**
 
+> **Link check, 2026-12-27 (Ravenkaft-Dev#2866):** Archon is retired. Tasks are GitHub Issues on
+> `fourz/Ravenkaft-Dev`, and plugin facts are in sql-memory. The Archon steps on this page are
+> historical. `QUICK_START.md` and `AGENT_ROLE_DESCRIPTIONS.md` exist in this folder.
+> `ARCHON_TRAINING_GUIDE.md` and `ROADMAP.md` do not exist in this repository; the references to
+> them below are marked. The command reference is [../api/commands.md](../api/commands.md).
+
 ---
 
 ## 📖 Contents
@@ -124,7 +130,7 @@ When assigning work to agents:
    - Understand the basic workflow
    - Get your first task from Archon
 
-2. **Read ARCHON_TRAINING_GUIDE.md** (15 min)
+2. **Read ARCHON_TRAINING_GUIDE.md** (15 min) *(not in this repository)*
    - Deep dive into each phase
    - Understand the detailed process
 
@@ -143,12 +149,12 @@ When assigning work to agents:
 
 ### As a New Developer
 - Read QUICK_START.md first, don't skip it
-- Have ARCHON_TRAINING_GUIDE.md open while working
+- Have ARCHON_TRAINING_GUIDE.md open while working *(not in this repository)*
 - Reference AGENT_ROLE_DESCRIPTIONS.md when asking for agent help
 
 ### As a Team Lead
 - Point new hires to QUICK_START.md
-- Have them read ARCHON_TRAINING_GUIDE.md on day 2
+- Have them read ARCHON_TRAINING_GUIDE.md on day 2 *(not in this repository)*
 - Use AGENT_ROLE_DESCRIPTIONS.md for task assignment
 
 ### As an Agent User
@@ -173,12 +179,12 @@ When assigning work to agents:
 ## 🔗 Related Documentation
 
 **In this directory**:
-- See README.md in parent directory for complete documentation map
+- See [../README.md](../README.md) for the complete documentation map
 
 **Project root**:
 - **CLAUDE.md** - Central reference for all development
 - **.github/copilot-instructions.archon.md** - Detailed Archon workflow
-- **ROADMAP.md** - Project timeline and goals
+- **ROADMAP.md** - Project timeline and goals *(not in this repository; the roadmap is in sql-memory)*
 
 **Other doc subdirectories**:
 - **standards/** - Naming conventions and standards

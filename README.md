@@ -225,8 +225,8 @@ RVNKQuests is designed to be compatible with most Bukkit/Spigot plugins. It uses
 
 ### Documentation
 
-- **[Command Reference](docs/commands.md)**: Complete command documentation
-- **[Quest Development Guide](docs/quest-development.md)**: Creating custom quests
+- **[Command Reference](docs/api/commands.md)**: Complete command documentation
+- **[Quest Engine](docs/quest-engine.md)**: Data-driven quest engine reference
 - **[API Documentation](docs/api/)**: Developer API reference
 
 ### Community
