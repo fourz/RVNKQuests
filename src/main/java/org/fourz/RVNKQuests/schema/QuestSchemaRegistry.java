@@ -230,6 +230,8 @@ public final class QuestSchemaRegistry {
                     .help("QuestItem key of a book the mob gives on a click."),
                 KeySpec.string("death_drop_book").ref("quest_item")
                     .help("QuestItem key of a book the mob drops when it dies."),
+                KeySpec.text("death_drop_recovery_message")
+                    .help("Line shown when a lost death-drop book is given back to the player."),
                 KeySpec.bool("beg_on_attack").def(false).help("true: the mob speaks when it is hit."),
                 KeySpec.text("beg_message").def("Please don't hurt me!").help("What the mob says when it is hit."),
                 KeySpec.integer("beg_count").def(1).min(1).help("How many hits get the line."),
@@ -254,7 +256,8 @@ public final class QuestSchemaRegistry {
             .feedback()
             .keys(concat(outOfOrderKeys(),
                 KeySpec.string("item_type").def("WRITTEN_BOOK").ref("material").help("Material of the item."),
-                KeySpec.text("item_name").help("Display name the item must have."),
+                KeySpec.text("custom_name").help("Display name the item must have."),
+                KeySpec.text("item_name").help("Old name of custom_name. custom_name wins when both are set."),
                 KeySpec.string("world").ref("world").help("Only in this world. Absent: any world."))));
 
         trigger(ComponentSpec.built("STRUCTURE_INTERACT", Kind.TRIGGER, "Click a block",
@@ -373,15 +376,19 @@ public final class QuestSchemaRegistry {
             .keys(npcKey(), click()));
 
         objective(ComponentSpec.built("INTERACT", Kind.OBJECTIVE, "Use a block or an item",
-                "The player right-clicks a block type or uses an item type. It has no coordinates.",
+                "The player clicks a block type or uses an item type. With x, y, z only a click at that place counts.",
                 OBJECTIVE_FOUND, (p, q, id, c) -> new GenericInteractObjective(p, q, c))
             .feedback().paths()
             .keys(concat(outOfOrderKeys(),
                 KeySpec.string("block_type").ref("material").help("Material of the block to click."),
                 KeySpec.string("item_type").ref("material").help("Material of the item to use."),
                 KeySpec.integer("required_count").def(1).min(1).help("How many times."),
-                KeySpec.string("world").ref("world").help("Only in this world. Absent: any world.")))
-            .constraint("exactly_one", "keys", List.of("block_type", "item_type")));
+                KeySpec.string("world").ref("world").help("Only in this world. Absent: any world."),
+                coord("x"), coord("y"), coord("z"),
+                KeySpec.number("radius").def(3).min(0).group(LOCATION)
+                    .help("With x, y, z: blocks from the point that still count. Without them: not used.")))
+            .constraint("exactly_one", "keys", List.of("block_type", "item_type"))
+            .constraint("all_or_none", "keys", List.of("x", "y", "z")));
 
         objective(actionSpec("CRAFT", "Craft items", "The player crafts a number of items.", "item",
             GenericActionObjective.Kind.CRAFT));
