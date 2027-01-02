@@ -29,6 +29,8 @@ public class QuestRepositoryImpl implements IQuestRepository {
     private final LogManager logger;
     private final Gson gson;
     private final boolean isMySQL;
+    /** {@code SELECT *, <created_at as epoch seconds> AS created_epoch FROM <definitions>}. */
+    private final String selectDefinitions;
 
     private final String tblDefinitions;
     private final String tblObjectives;
@@ -40,6 +42,11 @@ public class QuestRepositoryImpl implements IQuestRepository {
         this.logger = LogManager.getInstance(plugin, "QuestRepository");
         this.gson = new GsonBuilder().create();
         this.isMySQL = databaseManager.getType() == DatabaseManager.DatabaseType.MYSQL;
+        // #2904: created_at also as seconds since 1970 UTC. The text of the column is in the time zone
+        // of the database session, and parsing it with the JVM zone gave a time that was hours off.
+        this.selectDefinitions = "SELECT *, "
+            + (isMySQL ? "UNIX_TIMESTAMP(created_at)" : "strftime('%s', created_at)")
+            + " AS created_epoch FROM " + databaseManager.table("quest_definitions");
         this.tblDefinitions = databaseManager.table("quest_definitions");
         this.tblObjectives = databaseManager.table("quest_definition_objectives");
         this.tblRewards = databaseManager.table("quest_definition_rewards");
@@ -102,7 +109,7 @@ public class QuestRepositoryImpl implements IQuestRepository {
         }
 
         return CompletableFuture.supplyAsync(() -> {
-            String sql = "SELECT * FROM " + tblDefinitions + " WHERE quest_id = ?";
+            String sql = selectDefinitions + " WHERE quest_id = ?";
 
             try (Connection conn = databaseManager.getConnection();
                  PreparedStatement pstmt = conn.prepareStatement(sql)) {
@@ -139,7 +146,7 @@ public class QuestRepositoryImpl implements IQuestRepository {
         }
 
         return CompletableFuture.supplyAsync(() -> {
-            String sql = "SELECT * FROM " + tblDefinitions + " WHERE LOWER(name) = LOWER(?)";
+            String sql = selectDefinitions + " WHERE LOWER(name) = LOWER(?)";
 
             try (Connection conn = databaseManager.getConnection();
                  PreparedStatement pstmt = conn.prepareStatement(sql)) {
@@ -169,7 +176,7 @@ public class QuestRepositoryImpl implements IQuestRepository {
     }
 
     /**
-     * Reads {@code quest_id} and {@code updated_at} only (#2904). A table without the column (an old
+     * Reads {@code quest_id} and the time of {@code updated_at} only (#2904). A table without the column (an old
      * install) gives the ids with a null time, so the caller still knows which quests are stored.
      */
     @Override
@@ -180,11 +187,14 @@ public class QuestRepositoryImpl implements IQuestRepository {
         return CompletableFuture.supplyAsync(() -> {
             Map<String, Instant> out = new java.util.LinkedHashMap<>();
             try (Connection conn = databaseManager.getConnection()) {
+                // The database gives the time as seconds since 1970 UTC, so the result does not depend
+                // on the time zone of the JVM or of the database session. SQLite stores UTC text.
+                String epoch = isMySQL ? "UNIX_TIMESTAMP(updated_at)" : "strftime('%s', updated_at)";
                 try (PreparedStatement pstmt = conn.prepareStatement(
-                         "SELECT quest_id, updated_at FROM " + tblDefinitions + " ORDER BY name");
+                         "SELECT quest_id, " + epoch + " AS changed FROM " + tblDefinitions + " ORDER BY name");
                      ResultSet rs = pstmt.executeQuery()) {
                     while (rs.next()) {
-                        out.put(rs.getString("quest_id"), parseTime(rs.getString("updated_at")));
+                        out.put(rs.getString("quest_id"), parseEpoch(rs.getString("changed")));
                     }
                 } catch (SQLException noColumn) {
                     out.clear();
@@ -205,14 +215,15 @@ public class QuestRepositoryImpl implements IQuestRepository {
         });
     }
 
-    /** A stored date-time text as an instant, read the same way as {@code created_at}; null when it has no value. */
-    static Instant parseTime(String text) {
-        if (text == null || text.isBlank()) {
+    /** Seconds since 1970 UTC, as the database gives them, as an instant; null when there is no value. */
+    static Instant parseEpoch(String seconds) {
+        if (seconds == null || seconds.isBlank()) {
             return null;
         }
         try {
-            return Timestamp.valueOf(text.trim()).toInstant();
-        } catch (IllegalArgumentException e) {
+            long value = (long) Double.parseDouble(seconds.trim());
+            return value <= 0 ? null : Instant.ofEpochSecond(value);
+        } catch (NumberFormatException e) {
             return null;
         }
     }
@@ -224,7 +235,7 @@ public class QuestRepositoryImpl implements IQuestRepository {
         }
 
         return CompletableFuture.supplyAsync(() -> {
-            String sql = "SELECT * FROM " + tblDefinitions + " ORDER BY name";
+            String sql = selectDefinitions + " ORDER BY name";
 
             try (Connection conn = databaseManager.getConnection();
                  PreparedStatement pstmt = conn.prepareStatement(sql);
@@ -312,7 +323,7 @@ public class QuestRepositoryImpl implements IQuestRepository {
         }
 
         return CompletableFuture.supplyAsync(() -> {
-            String sql = "SELECT * FROM " + tblDefinitions + " WHERE category = ? ORDER BY name";
+            String sql = selectDefinitions + " WHERE category = ? ORDER BY name";
 
             try (Connection conn = databaseManager.getConnection();
                  PreparedStatement pstmt = conn.prepareStatement(sql)) {
@@ -335,7 +346,7 @@ public class QuestRepositoryImpl implements IQuestRepository {
         }
 
         return CompletableFuture.supplyAsync(() -> {
-            String sql = "SELECT * FROM " + tblDefinitions + " WHERE repeatable = " + (isMySQL ? "TRUE" : "1") + " ORDER BY name";
+            String sql = selectDefinitions + " WHERE repeatable = " + (isMySQL ? "TRUE" : "1") + " ORDER BY name";
 
             try (Connection conn = databaseManager.getConnection();
                  PreparedStatement pstmt = conn.prepareStatement(sql)) {
@@ -359,8 +370,8 @@ public class QuestRepositoryImpl implements IQuestRepository {
         return CompletableFuture.supplyAsync(() -> {
             // Search in JSON prerequisites array
             String sql = isMySQL
-                ? "SELECT * FROM " + tblDefinitions + " WHERE JSON_CONTAINS(prerequisites, ?, '$') ORDER BY name"
-                : "SELECT * FROM " + tblDefinitions + " WHERE prerequisites LIKE ? ORDER BY name";
+                ? selectDefinitions + " WHERE JSON_CONTAINS(prerequisites, ?, '$') ORDER BY name"
+                : selectDefinitions + " WHERE prerequisites LIKE ? ORDER BY name";
 
             try (Connection conn = databaseManager.getConnection();
                  PreparedStatement pstmt = conn.prepareStatement(sql)) {
@@ -383,7 +394,7 @@ public class QuestRepositoryImpl implements IQuestRepository {
         }
 
         return CompletableFuture.supplyAsync(() -> {
-            String sql = "SELECT * FROM " + tblDefinitions + " WHERE LOWER(name) LIKE LOWER(?) OR LOWER(description) LIKE LOWER(?) ORDER BY name";
+            String sql = selectDefinitions + " WHERE LOWER(name) LIKE LOWER(?) OR LOWER(description) LIKE LOWER(?) ORDER BY name";
 
             try (Connection conn = databaseManager.getConnection();
                  PreparedStatement pstmt = conn.prepareStatement(sql)) {
@@ -436,7 +447,7 @@ public class QuestRepositoryImpl implements IQuestRepository {
         }
 
         return CompletableFuture.supplyAsync(() -> {
-            String sql = "SELECT * FROM " + tblDefinitions + " WHERE prerequisites IS NULL OR prerequisites = '[]' ORDER BY name";
+            String sql = selectDefinitions + " WHERE prerequisites IS NULL OR prerequisites = '[]' ORDER BY name";
 
             try (Connection conn = databaseManager.getConnection();
                  PreparedStatement pstmt = conn.prepareStatement(sql)) {
@@ -904,15 +915,15 @@ public class QuestRepositoryImpl implements IQuestRepository {
             metadata = gson.fromJson(metaJson, mapType);
         }
 
-        // Parse created_at
-        Instant createdAt = Instant.now();
+        // created_at as the database's epoch seconds (#2904): no time zone has an effect.
+        Instant createdAt = null;
         try {
-            String createdAtStr = rs.getString("created_at");
-            if (createdAtStr != null) {
-                createdAt = Timestamp.valueOf(createdAtStr).toInstant();
-            }
-        } catch (Exception ignored) {
-            // Use default if parsing fails
+            createdAt = parseEpoch(rs.getString("created_epoch"));
+        } catch (SQLException ignored) {
+            // a query without the column
+        }
+        if (createdAt == null) {
+            createdAt = Instant.now();
         }
 
         return new QuestDTO(questId, name, description, category, repeatable,
