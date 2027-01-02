@@ -169,7 +169,7 @@ public class QuestRepositoryImpl implements IQuestRepository {
     }
 
     /**
-     * Reads {@code quest_id} and {@code updated_at} only (#2904). A table without the column (an old
+     * Reads {@code quest_id} and the time of {@code updated_at} only (#2904). A table without the column (an old
      * install) gives the ids with a null time, so the caller still knows which quests are stored.
      */
     @Override
@@ -180,11 +180,14 @@ public class QuestRepositoryImpl implements IQuestRepository {
         return CompletableFuture.supplyAsync(() -> {
             Map<String, Instant> out = new java.util.LinkedHashMap<>();
             try (Connection conn = databaseManager.getConnection()) {
+                // The database gives the time as seconds since 1970 UTC, so the result does not depend
+                // on the time zone of the JVM or of the database session. SQLite stores UTC text.
+                String epoch = isMySQL ? "UNIX_TIMESTAMP(updated_at)" : "strftime('%s', updated_at)";
                 try (PreparedStatement pstmt = conn.prepareStatement(
-                         "SELECT quest_id, updated_at FROM " + tblDefinitions + " ORDER BY name");
+                         "SELECT quest_id, " + epoch + " AS changed FROM " + tblDefinitions + " ORDER BY name");
                      ResultSet rs = pstmt.executeQuery()) {
                     while (rs.next()) {
-                        out.put(rs.getString("quest_id"), parseTime(rs.getString("updated_at")));
+                        out.put(rs.getString("quest_id"), parseEpoch(rs.getString("changed")));
                     }
                 } catch (SQLException noColumn) {
                     out.clear();
@@ -205,14 +208,15 @@ public class QuestRepositoryImpl implements IQuestRepository {
         });
     }
 
-    /** A stored date-time text as an instant, read the same way as {@code created_at}; null when it has no value. */
-    static Instant parseTime(String text) {
-        if (text == null || text.isBlank()) {
+    /** Seconds since 1970 UTC, as the database gives them, as an instant; null when there is no value. */
+    static Instant parseEpoch(String seconds) {
+        if (seconds == null || seconds.isBlank()) {
             return null;
         }
         try {
-            return Timestamp.valueOf(text.trim()).toInstant();
-        } catch (IllegalArgumentException e) {
+            long value = (long) Double.parseDouble(seconds.trim());
+            return value <= 0 ? null : Instant.ofEpochSecond(value);
+        } catch (NumberFormatException e) {
             return null;
         }
     }
