@@ -192,6 +192,36 @@ class QuestStructureChecksTest {
         assertEquals(3, withCode(findings, Code.PREREQUISITE_UNKNOWN).size());
     }
 
+    /**
+     * #2904: on Event, zeal_lost_world needs zeal_whispers, which is stored and switched off in config.yml.
+     * That is a state of the server, so it warns and does not make the quest not valid.
+     */
+    @Test
+    void aStoredPrerequisiteThatIsNotLoadedWarnsAndDoesNotBlock() {
+        List<QuestFinding> findings = QuestStructureChecks.check(Fixtures.quest("tfah_worldforge_ledger"),
+            new QuestStructureChecks.Lookups() {
+                @Override
+                public boolean questExists(String questId) {
+                    return false;
+                }
+
+                @Override
+                public boolean questStored(String questId) {
+                    return true;
+                }
+
+                @Override
+                public boolean available(Requirement requirement) {
+                    return true;
+                }
+            });
+        assertEquals(0, withCode(findings, Code.PREREQUISITE_UNKNOWN).size());
+        List<QuestFinding> notLoaded = withCode(findings, Code.PREREQUISITE_NOT_LOADED);
+        assertEquals(3, notLoaded.size());
+        assertEquals(QuestFinding.Severity.WARNING, notLoaded.get(0).severity());
+        assertTrue(QuestStructureChecks.isValid(findings), findings.toString());
+    }
+
     /** #2903: Event quest twinkies_archea_mark has block_type "SIGN", which is no material, and never fired. */
     @Test
     @SuppressWarnings("unchecked")

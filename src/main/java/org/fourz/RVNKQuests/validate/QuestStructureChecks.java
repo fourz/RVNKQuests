@@ -43,8 +43,16 @@ public final class QuestStructureChecks {
 
     /** What the checks must ask the caller. */
     public interface Lookups {
-        /** True when a quest with this id exists. */
+        /** True when a quest with this id is loaded on the server. */
         boolean questExists(String questId);
+
+        /**
+         * True when a quest with this id is stored, loaded or not (#2904). A stored quest that is not
+         * loaded is usually switched off in the server config.
+         */
+        default boolean questStored(String questId) {
+            return questExists(questId);
+        }
 
         /** True when the running server meets the requirement of a type. */
         boolean available(Requirement requirement);
@@ -467,7 +475,16 @@ public final class QuestStructureChecks {
             if (prereq.equals(quest.questId())) {
                 out.add(QuestFinding.blocker(QuestFinding.SCOPE_QUEST, null, "prerequisites",
                     Code.PREREQUISITE_UNKNOWN, "the quest is its own prerequisite - it can never start"));
-            } else if (!lookups.questExists(prereq)) {
+            } else if (lookups.questExists(prereq)) {
+                continue;
+            } else if (lookups.questStored(prereq)) {
+                // #2904: the quest is there but the server did not load it. A warning: it is a state
+                // of the server (a config switch), not a defect of this definition.
+                out.add(QuestFinding.warning(QuestFinding.SCOPE_QUEST, null, "prerequisites",
+                    Code.PREREQUISITE_NOT_LOADED, "prerequisite '" + prereq + "' is a stored quest but is not "
+                        + "loaded (switched off in the server config, or it failed to load) - this quest "
+                        + "cannot start until that quest is loaded"));
+            } else {
                 out.add(QuestFinding.blocker(QuestFinding.SCOPE_QUEST, null, "prerequisites",
                     Code.PREREQUISITE_UNKNOWN, "prerequisite '" + prereq + "' is not a quest - this quest can "
                         + "never start"));

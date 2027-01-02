@@ -53,6 +53,22 @@ public interface IQuestRepository {
     CompletableFuture<List<QuestDTO>> findAll();
 
     /**
+     * The id of every stored definition, with the time of its last change (#2904). The value is null
+     * when the store keeps no such time. The order is the order of the store.
+     *
+     * @return quest id to last change; never null
+     */
+    default CompletableFuture<java.util.Map<String, java.time.Instant>> findLastModified() {
+        return findAll().thenApply(quests -> {
+            java.util.Map<String, java.time.Instant> out = new java.util.LinkedHashMap<>();
+            for (QuestDTO q : quests) {
+                out.put(q.questId(), null);
+            }
+            return out;
+        });
+    }
+
+    /**
      * Delete a quest definition by its identifier.
      *
      * @param questId The quest identifier

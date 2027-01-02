@@ -168,6 +168,55 @@ public class QuestRepositoryImpl implements IQuestRepository {
         }, databaseManager.getExecutor());
     }
 
+    /**
+     * Reads {@code quest_id} and {@code updated_at} only (#2904). A table without the column (an old
+     * install) gives the ids with a null time, so the caller still knows which quests are stored.
+     */
+    @Override
+    public CompletableFuture<Map<String, Instant>> findLastModified() {
+        if (fallbackTracker.isInFallbackMode()) {
+            return CompletableFuture.completedFuture(Map.of());
+        }
+        return CompletableFuture.supplyAsync(() -> {
+            Map<String, Instant> out = new java.util.LinkedHashMap<>();
+            try (Connection conn = databaseManager.getConnection()) {
+                try (PreparedStatement pstmt = conn.prepareStatement(
+                         "SELECT quest_id, updated_at FROM " + tblDefinitions + " ORDER BY name");
+                     ResultSet rs = pstmt.executeQuery()) {
+                    while (rs.next()) {
+                        out.put(rs.getString("quest_id"), parseTime(rs.getString("updated_at")));
+                    }
+                } catch (SQLException noColumn) {
+                    out.clear();
+                    try (PreparedStatement pstmt = conn.prepareStatement(
+                             "SELECT quest_id FROM " + tblDefinitions + " ORDER BY name");
+                         ResultSet rs = pstmt.executeQuery()) {
+                        while (rs.next()) {
+                            out.put(rs.getString("quest_id"), null);
+                        }
+                    }
+                }
+                fallbackTracker.recordSuccess();
+            } catch (SQLException e) {
+                logger.warning("Failed to read the quest change times: " + e.getMessage());
+                fallbackTracker.recordFailure();
+            }
+            return out;
+        });
+    }
+
+    /** A stored date-time text as an instant, read the same way as {@code created_at}; null when it has no value. */
+    static Instant parseTime(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        try {
+            return Timestamp.valueOf(text.trim()).toInstant();
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
     @Override
     public CompletableFuture<List<QuestDTO>> findAll() {
         if (fallbackTracker.isInFallbackMode()) {
