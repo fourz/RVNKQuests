@@ -608,6 +608,16 @@ public class DataDrivenQuest extends AbstractQuest {
     }
 
     /**
+     * Builds one component with the real factory and throws it away (#2887). Nothing is cached or
+     * registered, so a quest object that only the validation service holds stays invisible to the server.
+     *
+     * @return null when the config builds; otherwise the reason, as one line
+     */
+    public String dryBuildComponent(String componentId, Map<String, Object> config) {
+        return componentFactory.validateComponentConfig(componentId, config);
+    }
+
+    /**
      * Components that threw during listener construction at initialize() time,
      * keyed by component ID → error message. Surfaced by {@code quest validate}.
      */

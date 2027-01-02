@@ -7,7 +7,12 @@ import org.fourz.RVNKQuests.data.dto.QuestDTO;
 import org.fourz.RVNKQuests.data.dto.QuestObjectiveProgressDTO;
 import org.fourz.RVNKQuests.data.dto.QuestProgressDTO;
 import org.fourz.RVNKQuests.data.dto.RewardDTO;
+import org.fourz.RVNKQuests.schema.ComponentSpec;
+import org.fourz.RVNKQuests.schema.QuestSchemaRegistry;
 import org.fourz.RVNKQuests.service.IQuestProgressService;
+import org.fourz.RVNKQuests.validate.QuestBodyParser;
+import org.fourz.RVNKQuests.validate.QuestStructureChecks;
+import org.fourz.RVNKQuests.validate.QuestValidationService;
 import org.fourz.rvnkcore.api.model.response.ApiResponse;
 import org.fourz.rvnkcore.api.service.IQuestsApiService;
 
@@ -24,7 +29,8 @@ import java.util.concurrent.CompletableFuture;
  * Quests API. RVNKCore's QuestsController routes {@code /api/quests/*} here once
  * this class is registered against {@link IQuestsApiService} in ServiceRegistry.
  *
- * <p>Read surface only for now: definitions, one definition, player progress.
+ * <p>Read surface only: definitions, one definition, player progress, the component schema and
+ * the dry-run validate of the Quest Maker (#2887). Nothing here writes a quest.
  * The {@code assignQuest} default (NOT_SUPPORTED) is deliberately not overridden —
  * assignment crosses the quest state machine and lands separately (#2042 notes).</p>
  *
@@ -38,9 +44,14 @@ public class QuestApiEndpointImpl implements IQuestsApiService {
     private static final int MAX_LIMIT = 200;
 
     private final RVNKQuests plugin;
+    private final QuestValidationService validation;
+    /** One validate at a time per server (#2887): a preflight reads chunks on the main thread. */
+    private final java.util.concurrent.atomic.AtomicBoolean validateBusy =
+        new java.util.concurrent.atomic.AtomicBoolean();
 
     public QuestApiEndpointImpl(RVNKQuests plugin) {
         this.plugin = plugin;
+        this.validation = new QuestValidationService(plugin);
     }
 
     // ── IQuestsApiService ────────────────────────────────────────────────────
@@ -60,16 +71,46 @@ public class QuestApiEndpointImpl implements IQuestsApiService {
                 ? repo.findByCategory(category)
                 : repo.findAll();
 
+        boolean summary = "summary".equalsIgnoreCase(params.get("view"));
         return source.<ApiResponse<?>>thenApply(quests -> {
             int total = quests.size();
             int from = Math.min((page - 1) * limit, total);
             int to = Math.min(from + limit, total);
             List<Map<String, Object>> out = new ArrayList<>();
             for (QuestDTO q : quests.subList(from, to)) {
-                out.add(questSummary(q));
+                out.add(listItem(q, summary));
             }
             return (ApiResponse<?>) ApiResponse.success((Object) out, page, limit, total);
         }).exceptionally(this::internalError);
+    }
+
+    /**
+     * One item of {@code GET /quests} (#2887). It keeps the fields of before and adds chain, chapter,
+     * the counts, {@code valid} (the structure check only: no component is built, no world is read)
+     * and the version. {@code view=summary} leaves out the two large fields.
+     */
+    private Map<String, Object> listItem(QuestDTO q, boolean summary) {
+        Map<String, Object> out = questSummary(q);
+        if (summary) {
+            out.remove("metadata");
+            out.remove("description");
+        }
+        Map<String, Object> metadata = q.metadata();
+        Object chain = metadata.get("chain");
+        out.put("chain", chain == null ? null : String.valueOf(chain));
+        out.put("chapter", metadata.get("chapter") instanceof Number n ? (Object) n.intValue() : null);
+        out.put("componentCount", metadata.get("components") instanceof Map<?, ?> c ? c.size() : 0);
+        out.put("rewardCount", q.rewards().size());
+        boolean valid;
+        try {
+            valid = QuestStructureChecks.isValid(QuestStructureChecks.check(q, validation.serverLookups()));
+        } catch (RuntimeException e) {
+            plugin.getLogger().warning("Quest API: structure check of '" + q.questId() + "' failed: " + e);
+            valid = false;
+        }
+        out.put("valid", valid);
+        out.put("version", QuestVersion.of(q));
+        return out;
     }
 
     @Override
@@ -89,6 +130,9 @@ public class QuestApiEndpointImpl implements IQuestsApiService {
             CompletableFuture<List<RewardDTO>> rewards = repo.findRewards(questId);
             return objectives.thenCombine(rewards, (objs, rews) -> {
                 Map<String, Object> out = questSummary(quest);
+                // #2887: no such column yet, so null; the version is the lock of the write step.
+                out.put("lastModified", null);
+                out.put("version", QuestVersion.of(quest.withObjectives(objs).withRewards(rews)));
                 out.put("objectives", objs.stream().map(this::objective).toList());
                 out.put("rewards", rews.stream().map(this::reward).toList());
                 return (ApiResponse<?>) ApiResponse.success(out);
@@ -130,6 +174,89 @@ public class QuestApiEndpointImpl implements IQuestsApiService {
         }).exceptionally(this::internalError);
     }
 
+    // ── Quest Maker step 1 (#2887): schema and dry-run validate ─────────────────────────────────
+
+    @Override
+    public CompletableFuture<ApiResponse<?>> getSchema() {
+        try {
+            String version = plugin.getDescription().getVersion();
+            return CompletableFuture.completedFuture(ApiResponse.success(
+                QuestSchemaRegistry.toSchema(version, ComponentSpec.Requirement::isMetOnThisServer)));
+        } catch (RuntimeException e) {
+            return CompletableFuture.completedFuture(internalError(e));
+        }
+    }
+
+    /**
+     * {@code POST /api/quests/validate}. Body: {@code {"questId": "..."}} for the stored quest, or
+     * {@code {"quest": {...}}} in the shape of {@code GET /quests/{id}}; optional {@code "preflight": true}
+     * for the world checks. A dry run: it writes nothing (see {@link QuestValidationService}).
+     * One check runs at a time; a second call meanwhile answers BUSY.
+     */
+    @Override
+    public CompletableFuture<ApiResponse<?>> validateQuest(String requestBody) {
+        IQuestRepository repo = plugin.getQuestRepository();
+        if (repo == null) {
+            return unavailable("quest repository");
+        }
+        Map<?, ?> body;
+        try {
+            body = new com.google.gson.Gson().fromJson(requestBody, Map.class);
+        } catch (RuntimeException e) {
+            body = null;
+        }
+        if (body == null) {
+            return badBody("The body is not a JSON object.");
+        }
+        Object questIdRaw = body.get("questId");
+        Object questRaw = body.get("quest");
+        if ((questIdRaw == null) == (questRaw == null)) {
+            return badBody("Give exactly one of 'questId' (the stored quest) or 'quest' (a definition).");
+        }
+        boolean preflight = Boolean.TRUE.equals(body.get("preflight"))
+            || "true".equalsIgnoreCase(String.valueOf(body.get("preflight")));
+
+        CompletableFuture<java.util.Optional<QuestDTO>> source;
+        if (questRaw != null) {
+            if (!(questRaw instanceof Map<?, ?> questMap)) {
+                return badBody("'quest' must be an object.");
+            }
+            try {
+                source = CompletableFuture.completedFuture(java.util.Optional.of(QuestBodyParser.parse(questMap)));
+            } catch (IllegalArgumentException e) {
+                return badBody(e.getMessage());
+            }
+        } else {
+            String questId = String.valueOf(questIdRaw);
+            source = repo.findById(questId).thenCompose(opt -> {
+                if (opt.isEmpty()) {
+                    return CompletableFuture.completedFuture(java.util.Optional.<QuestDTO>empty());
+                }
+                // findById may not hydrate the child lists; fetch them explicitly.
+                return repo.findObjectives(questId).thenCombine(repo.findRewards(questId),
+                    (objs, rews) -> java.util.Optional.of(opt.get().withObjectives(objs).withRewards(rews)));
+            });
+        }
+
+        if (!validateBusy.compareAndSet(false, true)) {
+            return CompletableFuture.completedFuture(
+                ApiResponse.error("BUSY", "Another quest validation is running on this server. Try again."));
+        }
+        return source.<ApiResponse<?>>thenCompose(opt -> {
+            if (opt.isEmpty()) {
+                return CompletableFuture.completedFuture(
+                    ApiResponse.error("NOT_FOUND", "No quest with id '" + questIdRaw + "'"));
+            }
+            // A REST preflight may load a chunk to read a block; the service releases what it loaded.
+            return validation.validate(opt.get(), preflight, true)
+                .thenApply(report -> (ApiResponse<?>) ApiResponse.success(report.toMap()));
+        }).exceptionally(this::internalError).whenComplete((r, ex) -> validateBusy.set(false));
+    }
+
+    private static CompletableFuture<ApiResponse<?>> badBody(String message) {
+        return CompletableFuture.completedFuture(ApiResponse.error("VALIDATION_FAILED", message));
+    }
+
     // ── DTO flattening ───────────────────────────────────────────────────────
 
     private Map<String, Object> questSummary(QuestDTO q) {
@@ -154,6 +281,7 @@ public class QuestApiEndpointImpl implements IQuestsApiService {
         out.put("requiredAmount", o.requiredAmount());
         out.put("description", o.description());
         out.put("order", o.order());
+        out.put("metadata", new LinkedHashMap<>(o.metadata()));
         return out;
     }
 
@@ -164,6 +292,8 @@ public class QuestApiEndpointImpl implements IQuestsApiService {
         out.put("value", r.value());
         out.put("amount", r.amount());
         out.put("description", r.description());
+        // #2887: once, loreId, pool_id, displayName and mode live here; before, they could not be read.
+        out.put("metadata", new LinkedHashMap<>(r.metadata()));
         return out;
     }
 

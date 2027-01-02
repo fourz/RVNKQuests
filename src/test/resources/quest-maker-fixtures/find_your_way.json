@@ -1,0 +1,58 @@
+{
+ "questId": "find_your_way",
+ "name": "Find Your Way",
+ "description": "New to the realm? Follow the keepers from Skyblock to the Kingdom of Zeal hub and on to the Sol Sanctum in Alpha Centauri.",
+ "repeatable": false,
+ "cooldownMinutes": 0,
+ "prerequisites": [],
+ "createdAt": "2026-10-06T06:57:29Z",
+ "metadata": {
+  "components": {
+   "trig_greeter": {
+    "type": "NPC_INTERACT",
+    "npc_key": "wayfarer_greeter",
+    "click": "right",
+    "advance_state": "QUEST_ACTIVE"
+   },
+   "obj_koz": {
+    "objective_type": "TALK_TO",
+    "npc_key": "guide_koz",
+    "advance_state": "OBJECTIVE_FOUND",
+    "description": "Find Warden Halvard at the Kingdom of Zeal portal hub"
+   },
+   "obj_sol": {
+    "objective_type": "TALK_TO",
+    "npc_key": "guide_sol",
+    "advance_state": "COMPLETED",
+    "description": "Take the Alpha Centauri portal and find Keeper Soli in the Sol Sanctum"
+   }
+  },
+  "waypoints": "auto",
+  "state_mapping": {
+   "NOT_STARTED": [
+    "trig_greeter"
+   ],
+   "QUEST_ACTIVE": [
+    "obj_koz"
+   ],
+   "OBJECTIVE_FOUND": [
+    "obj_sol"
+   ]
+  }
+ },
+ "objectives": [],
+ "rewards": [
+  {
+   "rewardId": "find_your_way_experience",
+   "type": "EXPERIENCE",
+   "value": "points",
+   "amount": 25
+  },
+  {
+   "rewardId": "find_your_way_guide",
+   "type": "LORE_ITEM",
+   "value": "The Wayfarer's Guide",
+   "amount": 1
+  }
+ ]
+}

@@ -46,7 +46,7 @@ public class GenericTalkToObjective implements Listener, NpcQuestComponent {
 
     private static final Set<String> KNOWN_KEYS = Set.of(
         "objective_type", "npc_key", "click", "required_state", "advance_state",
-        "requires_path", "sets_path", "description",
+        "requires_path", "sets_path", "description", "waypoint",
         org.fourz.RVNKQuests.reward.OnAdvanceRewards.CONFIG_KEY);
 
     private final RVNKQuests plugin;

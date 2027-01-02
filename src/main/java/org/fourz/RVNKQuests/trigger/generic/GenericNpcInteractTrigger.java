@@ -53,7 +53,7 @@ public class GenericNpcInteractTrigger implements Listener, NpcQuestComponent {
     public static final String TYPE_NAME = "NPC_INTERACT";
 
     private static final Set<String> KNOWN_KEYS = Set.of(
-        "type", "npc_key", "click", "required_state", "advance_state", "description",
+        "type", "npc_key", "click", "required_state", "advance_state", "description", "waypoint",
         org.fourz.RVNKQuests.reward.OnAdvanceRewards.CONFIG_KEY);
 
     private final RVNKQuests plugin;

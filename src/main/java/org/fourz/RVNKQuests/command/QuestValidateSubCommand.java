@@ -3,10 +3,14 @@ package org.fourz.RVNKQuests.command;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.fourz.RVNKQuests.RVNKQuests;
+import org.fourz.RVNKQuests.validate.QuestFinding;
+import org.fourz.RVNKQuests.validate.QuestStructureChecks;
+import org.fourz.RVNKQuests.validate.QuestValidationService;
 import org.fourz.RVNKQuests.quest.Quest;
 import org.fourz.RVNKQuests.quest.QuestState;
 import org.bukkit.event.Listener;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -61,7 +65,8 @@ public class QuestValidateSubCommand extends BaseSubCommand {
         
         for (Quest quest : quests) {
             try {
-                boolean questValid = validateQuest(quest);
+                List<QuestFinding> findings = new ArrayList<>();
+                boolean questValid = validateQuest(quest, findings);
                 
                 String statusColor = questValid ? ChatColor.GREEN.toString() : ChatColor.RED.toString();
                 String status = questValid ? "VALID" : "INVALID";
@@ -72,6 +77,10 @@ public class QuestValidateSubCommand extends BaseSubCommand {
                     ChatColor.GRAY + " (" + quest.getId() + ")"
                 );
                 
+                // #2887: the same findings as POST /quests/validate (quick depth). OK lines are left out.
+                findings.removeIf(f -> f.severity() == QuestFinding.Severity.OK);
+                QuestPreflightSubCommand.print(this, sender, findings);
+
                 if (!questValid) {
                     allValid = false;
                 }
@@ -87,7 +96,7 @@ public class QuestValidateSubCommand extends BaseSubCommand {
         return allValid;
     }
     
-    private boolean validateQuest(Quest quest) {
+    private boolean validateQuest(Quest quest, List<QuestFinding> findings) {
     logger.debug("Validating quest: " + quest.getId());
         boolean valid = true;
         
@@ -119,6 +128,14 @@ public class QuestValidateSubCommand extends BaseSubCommand {
             // behaviour, so they warn without failing the quest.
             for (String issue : ddq.getEngineKeyProblems()) {
                 logger.warning(quest.getId() + ": " + issue);
+            }
+            // #2887: the definition checks of the shared service - keys against the schema, state
+            // mapping, a path to COMPLETED, prerequisites, rewards. A blocker makes the quest INVALID.
+            // No component is built again here: initialize() already built them (see above).
+            findings.addAll(QuestStructureChecks.check(ddq.getDefinition(),
+                new QuestValidationService(plugin).serverLookups()));
+            if (!QuestStructureChecks.isValid(findings)) {
+                valid = false;
             }
         }
 
