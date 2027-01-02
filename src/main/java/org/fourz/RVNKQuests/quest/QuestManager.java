@@ -157,6 +157,23 @@ public class QuestManager implements IQuestService {
      * Registration is dispatched back to the main thread via {@code runTask}
      * so Bukkit event handlers are registered safely.</p>
      */
+    /**
+     * The ids of every stored definition, loaded or not (#2904). The validation uses it to tell a
+     * prerequisite that is switched off from one that does not exist.
+     */
+    private final Set<String> storedQuestIds = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** Replaces the set of stored quest ids with a fresh read of the repository. */
+    public void setStoredQuestIds(java.util.Collection<String> ids) {
+        storedQuestIds.addAll(ids);
+        storedQuestIds.retainAll(new java.util.HashSet<>(ids));
+    }
+
+    /** True when the last read of the repository held a definition with this id. */
+    public boolean isStoredQuest(String questId) {
+        return questId != null && storedQuestIds.contains(questId);
+    }
+
     public void loadQuestsFromRepository() {
         IQuestRepository repository = plugin.getQuestRepository();
         if (repository == null) {
@@ -170,6 +187,7 @@ public class QuestManager implements IQuestService {
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     try {
                         int loaded = 0;
+                        setStoredQuestIds(definitions.stream().map(QuestDTO::questId).toList());
                         // Only quests that actually register can be played, so only these are worth
                         // preloading worlds for or reporting drift on. Scanning every definition in
                         // the repository warned about disabled quests, which are unplayable for a
@@ -227,6 +245,8 @@ public class QuestManager implements IQuestService {
                 logger.warning("Quest not found in repository for reload: " + questId);
                 return false;
             }
+
+            storedQuestIds.add(questId);
 
             // Unregister existing quest (skip if not yet registered — e.g. first import)
             if (quests.containsKey(questId)) {

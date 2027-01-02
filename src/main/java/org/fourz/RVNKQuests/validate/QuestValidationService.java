@@ -96,6 +96,11 @@ public final class QuestValidationService {
             }
 
             @Override
+            public boolean questStored(String questId) {
+                return questExists(questId) || plugin.getQuestManager().isStoredQuest(questId);
+            }
+
+            @Override
             public boolean available(Requirement requirement) {
                 return requirement.isMetOnThisServer();
             }

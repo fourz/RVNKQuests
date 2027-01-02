@@ -41,6 +41,8 @@ public record QuestFinding(Severity severity, String scope, String component, St
         public static final String STATE_LISTS_UNKNOWN_COMPONENT = "STATE_LISTS_UNKNOWN_COMPONENT";
         public static final String NO_PATH_TO_COMPLETED = "NO_PATH_TO_COMPLETED";
         public static final String PREREQUISITE_UNKNOWN = "PREREQUISITE_UNKNOWN";
+        /** A prerequisite that is a stored quest but is not loaded, for example switched off in config.yml (#2904). */
+        public static final String PREREQUISITE_NOT_LOADED = "PREREQUISITE_NOT_LOADED";
         public static final String NPC_KEY_UNKNOWN = "NPC_KEY_UNKNOWN";
         public static final String WORLD_UNKNOWN = "WORLD_UNKNOWN";
         public static final String WORLD_NOT_ACTIVE = "WORLD_NOT_ACTIVE";

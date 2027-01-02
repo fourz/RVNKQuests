@@ -72,16 +72,41 @@ public class QuestApiEndpointImpl implements IQuestsApiService {
                 : repo.findAll();
 
         boolean summary = "summary".equalsIgnoreCase(params.get("view"));
-        return source.<ApiResponse<?>>thenApply(quests -> {
+        return source.<Map<String, Instant>, ApiResponse<?>>thenCombine(stored(repo), (quests, changed) -> {
             int total = quests.size();
             int from = Math.min((page - 1) * limit, total);
             int to = Math.min(from + limit, total);
             List<Map<String, Object>> out = new ArrayList<>();
             for (QuestDTO q : quests.subList(from, to)) {
-                out.add(listItem(q, summary));
+                out.add(listItem(q, summary, changed));
             }
             return (ApiResponse<?>) ApiResponse.success((Object) out, page, limit, total);
         }).exceptionally(this::internalError);
+    }
+
+    /**
+     * Reads which quests are stored and when each changed, and gives the quest manager the fresh id
+     * set, so the prerequisite check can tell "switched off" from "not a quest" (#2904). A failed
+     * read gives an empty map: the fields are then null and the check is as strict as before.
+     */
+    private CompletableFuture<Map<String, Instant>> stored(IQuestRepository repo) {
+        return repo.findLastModified().exceptionally(ex -> Map.of()).thenApply(changed -> {
+            if (!changed.isEmpty() && plugin.getQuestManager() != null) {
+                plugin.getQuestManager().setStoredQuestIds(changed.keySet());
+            }
+            return changed;
+        });
+    }
+
+    /**
+     * {@code enabled}: the switch {@code quests.<id>.enable} of the server config (true when the
+     * config does not name the quest). {@code loaded}: the quest manager holds the quest, so players
+     * can play it. A quest that is not enabled is never loaded at start-up (#2904).
+     */
+    private void putServerState(Map<String, Object> out, String questId, Map<String, Instant> changed) {
+        out.put("enabled", plugin.getConfigManager() == null || plugin.getConfigManager().isQuestEnabled(questId));
+        out.put("loaded", plugin.getQuestManager() != null && plugin.getQuestManager().getQuest(questId).isPresent());
+        out.put("lastModified", iso(changed.get(questId)));
     }
 
     /**
@@ -89,7 +114,7 @@ public class QuestApiEndpointImpl implements IQuestsApiService {
      * the counts, {@code valid} (the structure check only: no component is built, no world is read)
      * and the version. {@code view=summary} leaves out the two large fields.
      */
-    private Map<String, Object> listItem(QuestDTO q, boolean summary) {
+    private Map<String, Object> listItem(QuestDTO q, boolean summary, Map<String, Instant> changed) {
         Map<String, Object> out = questSummary(q);
         if (summary) {
             out.remove("metadata");
@@ -110,6 +135,7 @@ public class QuestApiEndpointImpl implements IQuestsApiService {
         }
         out.put("valid", valid);
         out.put("version", QuestVersion.of(q));
+        putServerState(out, q.questId(), changed);
         return out;
     }
 
@@ -128,15 +154,17 @@ public class QuestApiEndpointImpl implements IQuestsApiService {
             // findById may not hydrate the child lists; fetch them explicitly.
             CompletableFuture<List<ObjectiveDTO>> objectives = repo.findObjectives(questId);
             CompletableFuture<List<RewardDTO>> rewards = repo.findRewards(questId);
-            return objectives.thenCombine(rewards, (objs, rews) -> {
+            CompletableFuture<Map<String, Instant>> changed = stored(repo);
+            return changed.thenCompose(times -> objectives.thenCombine(rewards, (objs, rews) -> {
                 Map<String, Object> out = questSummary(quest);
-                // #2887: no such column yet, so null; the version is the lock of the write step.
-                out.put("lastModified", null);
+                // #2904: the time of the last change, null when the table has none. The version is
+                // the lock of the write step, not this time.
+                putServerState(out, questId, times);
                 out.put("version", QuestVersion.of(quest.withObjectives(objs).withRewards(rews)));
                 out.put("objectives", objs.stream().map(this::objective).toList());
                 out.put("rewards", rews.stream().map(this::reward).toList());
                 return (ApiResponse<?>) ApiResponse.success(out);
-            });
+            }));
         }).exceptionally(this::internalError);
     }
 
@@ -242,7 +270,7 @@ public class QuestApiEndpointImpl implements IQuestsApiService {
             return CompletableFuture.completedFuture(
                 ApiResponse.error("BUSY", "Another quest validation is running on this server. Try again."));
         }
-        return source.<ApiResponse<?>>thenCompose(opt -> {
+        return stored(repo).thenCompose(ids -> source).<ApiResponse<?>>thenCompose(opt -> {
             if (opt.isEmpty()) {
                 return CompletableFuture.completedFuture(
                     ApiResponse.error("NOT_FOUND", "No quest with id '" + questIdRaw + "'"));
