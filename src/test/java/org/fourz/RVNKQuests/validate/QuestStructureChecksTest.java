@@ -223,6 +223,31 @@ class QuestStructureChecksTest {
         }
     }
 
+    /** Dev quest ashen_pilgrim: COLLECT items is a map of material to amount. The names are the keys. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void aMapOfMaterialsIsCheckedByItsKeys() {
+        for (String[] c : new String[][] {{"GHAST_TEAR", "0"}, {"GHAST_TEARS", "1"}}) {
+            QuestDTO quest = changed("find_your_way", body -> {
+                Map<String, Object> metadata = map(body, "metadata");
+                Map<String, Object> items = new LinkedHashMap<>();
+                items.put("SOUL_TORCH", 4.0);
+                items.put(c[0], 1.0);
+                Map<String, Object> config = new LinkedHashMap<>();
+                config.put("objective_type", "COLLECT");
+                config.put("items", items);
+                map(metadata, "components").put("zz_collect", config);
+                Map<String, Object> states = map(metadata, "state_mapping");
+                ((List<Object>) states.get(states.keySet().iterator().next())).add("zz_collect");
+            });
+            int bad = 0;
+            for (QuestFinding f : withCode(check(quest), Code.BAD_VALUE)) {
+                if ("zz_collect".equals(f.component())) bad++;
+            }
+            assertEquals(Integer.parseInt(c[1]), bad, c[0]);
+        }
+    }
+
     @Test
     @SuppressWarnings("unchecked")
     void aRefusedCommandRewardBlocks() {
