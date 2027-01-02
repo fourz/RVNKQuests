@@ -288,8 +288,17 @@ public final class QuestStructureChecks {
         boolean entity = "entity_type".equals(spec.ref());
         if (!material && !entity) return;
         List<Object> names = new ArrayList<>();
-        if (value instanceof java.util.Collection<?> many) {
-            names.addAll(many);
+        if (value instanceof Map<?, ?> byName) {
+            // COLLECT items: {SOUL_TORCH: 4, GHAST_TEAR: 1}. The names are the keys.
+            names.addAll(byName.keySet());
+        } else if (value instanceof java.util.Collection<?> many) {
+            for (Object one : many) {
+                if (one instanceof Map<?, ?> m) {
+                    names.addAll(m.keySet());
+                } else {
+                    names.add(one);
+                }
+            }
         } else {
             // The action objectives also take "A,B" in one string.
             names.addAll(java.util.Arrays.asList(String.valueOf(value).split(",")));
