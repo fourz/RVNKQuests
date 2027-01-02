@@ -243,11 +243,9 @@ public class QuestRepositoryImpl implements IQuestRepository {
 
                 List<QuestDTO> quests = new ArrayList<>();
                 while (rs.next()) {
-                    QuestDTO quest = mapResultSetToQuest(rs);
-                    List<ObjectiveDTO> objectives = findObjectivesInternal(conn, quest.questId());
-                    List<RewardDTO> rewards = findRewardsInternal(conn, quest.questId());
-                    quests.add(quest.withObjectives(objectives).withRewards(rewards));
+                    quests.add(mapResultSetToQuest(rs));
                 }
+                quests = withChildren(conn, quests);
 
                 fallbackTracker.recordSuccess();
                 logger.debug("Found " + quests.size() + " quest definitions");
@@ -778,14 +776,55 @@ public class QuestRepositoryImpl implements IQuestRepository {
         List<QuestDTO> quests = new ArrayList<>();
         try (ResultSet rs = pstmt.executeQuery()) {
             while (rs.next()) {
-                QuestDTO quest = mapResultSetToQuest(rs);
-                List<ObjectiveDTO> objectives = findObjectivesInternal(conn, quest.questId());
-                List<RewardDTO> rewards = findRewardsInternal(conn, quest.questId());
-                quests.add(quest.withObjectives(objectives).withRewards(rewards));
+                quests.add(mapResultSetToQuest(rs));
             }
         }
+        quests = withChildren(conn, quests);
         fallbackTracker.recordSuccess();
         return quests;
+    }
+
+    /** Above this count the journal rows and rewards of all quests are read at once. */
+    private static final int BULK_FROM = 4;
+
+    /**
+     * Gives each definition its journal rows and rewards. A list of quests cost two queries for each
+     * quest before (155 queries for 77 quests: about 8 s to a remote database, which made the Quest
+     * Maker page time out, fourz/Ravenkaft-Dev#2888). Now two queries read the rows of every quest
+     * and they are grouped here. The order in a quest is the same as before: sort_order, reward_id.
+     */
+    private List<QuestDTO> withChildren(Connection conn, List<QuestDTO> quests) throws SQLException {
+        List<QuestDTO> out = new ArrayList<>(quests.size());
+        if (quests.size() < BULK_FROM) {
+            for (QuestDTO quest : quests) {
+                out.add(quest.withObjectives(findObjectivesInternal(conn, quest.questId()))
+                    .withRewards(findRewardsInternal(conn, quest.questId())));
+            }
+            return out;
+        }
+        Map<String, List<ObjectiveDTO>> objectives = new HashMap<>();
+        try (PreparedStatement pstmt = conn.prepareStatement(
+                 "SELECT * FROM " + tblObjectives + " ORDER BY quest_id, sort_order");
+             ResultSet rs = pstmt.executeQuery()) {
+            while (rs.next()) {
+                objectives.computeIfAbsent(rs.getString("quest_id"), k -> new ArrayList<>())
+                    .add(mapResultSetToObjective(rs));
+            }
+        }
+        Map<String, List<RewardDTO>> rewards = new HashMap<>();
+        try (PreparedStatement pstmt = conn.prepareStatement(
+                 "SELECT * FROM " + tblRewards + " ORDER BY quest_id, reward_id");
+             ResultSet rs = pstmt.executeQuery()) {
+            while (rs.next()) {
+                rewards.computeIfAbsent(rs.getString("quest_id"), k -> new ArrayList<>())
+                    .add(mapResultSetToReward(rs));
+            }
+        }
+        for (QuestDTO quest : quests) {
+            out.add(quest.withObjectives(objectives.getOrDefault(quest.questId(), new ArrayList<>()))
+                .withRewards(rewards.getOrDefault(quest.questId(), new ArrayList<>())));
+        }
+        return out;
     }
 
     private void saveObjectivesInternal(Connection conn, String questId, List<ObjectiveDTO> objectives) throws SQLException {
