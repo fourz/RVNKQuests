@@ -192,6 +192,37 @@ class QuestStructureChecksTest {
         assertEquals(3, withCode(findings, Code.PREREQUISITE_UNKNOWN).size());
     }
 
+    /** #2903: Event quest twinkies_archea_mark has block_type "SIGN", which is no material, and never fired. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void aMaterialTheServerDoesNotKnowBlocksAndARealOnePasses() {
+        for (String[] c : new String[][] {{"SIGN", "1"}, {"OAK_WALL_SIGN", "0"}, {"oak_sign", "0"}}) {
+            QuestDTO quest = changed("find_your_way", body -> {
+                Map<String, Object> metadata = map(body, "metadata");
+                Map<String, Object> config = new LinkedHashMap<>();
+                config.put("objective_type", "INTERACT");
+                config.put("block_type", c[0]);
+                config.put("x", 1503);
+                config.put("y", 89);
+                config.put("z", 2213);
+                map(metadata, "components").put("zz_sign", config);
+                Map<String, Object> states = map(metadata, "state_mapping");
+                String first = states.keySet().iterator().next();
+                ((List<Object>) states.get(first)).add("zz_sign");
+            });
+            List<QuestFinding> onSign = new ArrayList<>();
+            for (QuestFinding f : check(quest)) {
+                if ("zz_sign".equals(f.component()) && !"OK".equals(String.valueOf(f.severity()))) onSign.add(f);
+            }
+            assertEquals(Integer.parseInt(c[1]), onSign.size(), c[0] + ": " + onSign);
+            if (!onSign.isEmpty()) {
+                assertEquals(Code.BAD_VALUE, onSign.get(0).code());
+                assertEquals("BLOCKER", String.valueOf(onSign.get(0).severity()));
+                assertEquals("block_type", onSign.get(0).key());
+            }
+        }
+    }
+
     @Test
     @SuppressWarnings("unchecked")
     void aRefusedCommandRewardBlocks() {

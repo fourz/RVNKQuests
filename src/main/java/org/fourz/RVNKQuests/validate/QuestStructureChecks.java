@@ -274,9 +274,51 @@ public final class QuestStructureChecks {
                         typeName + " " + key + " '" + value + "' is not true or false"));
                 }
             }
-            default -> {
-                // string, text, list, object and rewards have no general check here
-            }
+            default -> checkNamedValue(id, typeName, spec, value, out);
+        }
+    }
+
+    /**
+     * A material or entity type that the server does not know (#2903). The engine parses such a name to
+     * nothing and the component then never fires: "SIGN" is not a material, OAK_WALL_SIGN is.
+     */
+    private static void checkNamedValue(String id, String typeName, KeySpec spec, Object value,
+                                        List<QuestFinding> out) {
+        boolean material = "material".equals(spec.ref());
+        boolean entity = "entity_type".equals(spec.ref());
+        if (!material && !entity) return;
+        List<Object> names = new ArrayList<>();
+        if (value instanceof java.util.Collection<?> many) {
+            names.addAll(many);
+        } else {
+            // The action objectives also take "A,B" in one string.
+            names.addAll(java.util.Arrays.asList(String.valueOf(value).split(",")));
+        }
+        for (Object raw : names) {
+            String name = String.valueOf(raw).trim();
+            if (name.isEmpty()) continue;
+            if (material ? isMaterial(name) : isEntityType(name)) continue;
+            out.add(QuestFinding.blocker(QuestFinding.SCOPE_COMPONENT, id, spec.name(), Code.BAD_VALUE,
+                typeName + " " + spec.name() + " '" + name + "' is not a "
+                    + (material ? "material" : "mob type") + " this server knows - the component cannot match it"));
+        }
+    }
+
+    private static boolean isMaterial(String name) {
+        try {
+            return org.bukkit.Material.matchMaterial(name) != null
+                || org.bukkit.Material.valueOf(name.toUpperCase(java.util.Locale.ROOT)) != null;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    private static boolean isEntityType(String name) {
+        try {
+            org.bukkit.entity.EntityType.valueOf(name.toUpperCase(java.util.Locale.ROOT));
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
         }
     }
 
