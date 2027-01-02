@@ -1,0 +1,130 @@
+{
+ "questId": "piglin_far_from_home",
+ "name": "Piglin Far From Home",
+ "description": "[DESYNCED] Retired test quest — kept for idea-mining, superseded by The Zeal Survey chain.",
+ "category": "desynced",
+ "repeatable": false,
+ "cooldownMinutes": 0,
+ "prerequisites": [],
+ "createdAt": "2026-06-20T13:46:30Z",
+ "metadata": {
+  "components": {
+   "trigger_piglin_spawn": {
+    "type": "PROXIMITY_MOB_SPAWN",
+    "entity_type": "PIGLIN",
+    "custom_name": "GrotSnout da Lost",
+    "world": "world",
+    "radius": 50,
+    "context_key": "spawned_piglin",
+    "context_location_key": "portal_location",
+    "interact_book": "grotsnouts_journal",
+    "beg_on_attack": true,
+    "beg_message": "OI! Don't 'it me! I ain't da enemy 'ere! Read me book first, ya git!",
+    "beg_count": 1,
+    "detect_existing": true
+   },
+   "obj_piglin_death": {
+    "objective_type": "KILL",
+    "entity_type": "PIGLIN",
+    "custom_name": "GrotSnout",
+    "required_kills": 1,
+    "quest_mob_only": true,
+    "required_state": "TRIGGER_FOUND",
+    "advance_state": "QUEST_ACTIVE",
+    "sets_path": "COMBAT_PATH"
+   },
+   "obj_piglin_escort": {
+    "objective_type": "REACH",
+    "context_location_key": "portal_location",
+    "radius": 10,
+    "required_state": "TRIGGER_FOUND",
+    "advance_state": "QUEST_ACTIVE",
+    "sets_path": "ESCORT_PATH"
+   },
+   "obj_portal_encounter": {
+    "objective_type": "ENCOUNTER",
+    "entity_type": "ZOMBIFIED_PIGLIN",
+    "spawn_count": 3,
+    "required_kills": 3,
+    "custom_name": "Portal Guardian",
+    "context_location_key": "portal_location",
+    "trigger_radius": 15,
+    "spawn_radius": 5,
+    "prevent_infighting": true,
+    "block_portals": true,
+    "required_state": "QUEST_ACTIVE",
+    "advance_state": "OBJECTIVE_FOUND"
+   },
+   "obj_portal_defeated": {
+    "objective_type": "REACH",
+    "context_location_key": "portal_location",
+    "radius": 5,
+    "required_state": "OBJECTIVE_FOUND",
+    "advance_state": "COMPLETED"
+   }
+  },
+  "start_trigger": "GrotSnout da Lost",
+  "state_mapping": {
+   "NOT_STARTED": [
+    "trigger_piglin_spawn"
+   ],
+   "TRIGGER_FOUND": [
+    "obj_piglin_death",
+    "obj_piglin_escort"
+   ],
+   "QUEST_ACTIVE": [
+    "obj_portal_encounter"
+   ],
+   "OBJECTIVE_FOUND": [
+    "obj_portal_defeated"
+   ]
+  }
+ },
+ "objectives": [
+  {
+   "objectiveId": "escort_piglin",
+   "type": "REACH",
+   "target": "PORTAL",
+   "requiredAmount": 1,
+   "description": "Escort GrotSnout to the portal or defeat the piglin",
+   "order": 0
+  },
+  {
+   "objectiveId": "defeat_encounter",
+   "type": "KILL",
+   "target": "ZOMBIFIED_PIGLIN",
+   "requiredAmount": 3,
+   "description": "Defeat the portal guardians",
+   "order": 0
+  },
+  {
+   "objectiveId": "reach_portal",
+   "type": "REACH",
+   "target": "PORTAL",
+   "requiredAmount": 1,
+   "description": "Reach the nether portal",
+   "order": 0
+  }
+ ],
+ "rewards": [
+  {
+   "rewardId": "piglin_reward_1",
+   "type": "ITEM",
+   "value": "GILDED_BLACKSTONE",
+   "amount": 3
+  },
+  {
+   "rewardId": "piglin_reward_2",
+   "type": "ITEM",
+   "value": "DIAMOND",
+   "amount": 2
+  },
+  {
+   "rewardId": "piglin_xp",
+   "type": "EXPERIENCE",
+   "value": "500",
+   "amount": 500,
+   "description": "Experience Points"
+  }
+ ]
+}

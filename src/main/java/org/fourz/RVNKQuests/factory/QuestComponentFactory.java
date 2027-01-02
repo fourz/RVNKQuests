@@ -6,11 +6,10 @@ import org.fourz.RVNKQuests.data.dto.ObjectiveDTO;
 import org.fourz.RVNKQuests.data.dto.ObjectiveType;
 import org.fourz.RVNKQuests.data.dto.QuestDTO;
 import org.fourz.RVNKQuests.data.dto.TriggerType;
-import org.fourz.RVNKQuests.objective.generic.*;
 import org.fourz.RVNKQuests.quest.DataDrivenQuest;
 import org.fourz.RVNKQuests.quest.QuestState;
-import org.fourz.RVNKQuests.trigger.generic.*;
-import org.fourz.RVNKQuests.trigger.lectern.*;
+import org.fourz.RVNKQuests.schema.ComponentSpec;
+import org.fourz.RVNKQuests.schema.QuestSchemaRegistry;
 import org.fourz.rvnkcore.util.log.LogManager;
 
 import java.util.*;
@@ -264,44 +263,12 @@ public class QuestComponentFactory {
         return listener;
     }
 
+    /**
+     * Builds a trigger through {@link QuestSchemaRegistry}, the one list of types (#2887). A type that
+     * is not built (CUSTOM), or whose requirement this server does not meet, gives null.
+     */
     private Listener newTriggerListener(TriggerType type, Map<String, Object> config) {
-        return switch (type) {
-            case PROXIMITY_MOB_SPAWN -> new GenericMobSpawnTrigger(plugin, quest, config);
-            case STRUCTURE_INTERACT -> new GenericStructureInteractTrigger(plugin, quest, config);
-            case ENTITY_PROXIMITY -> new GenericEntityProximityTrigger(plugin, quest, config);
-            case LOCATION_PROXIMITY -> new GenericLocationProximityTrigger(plugin, quest, config);
-            case ITEM_DISCOVERY -> new GenericItemDiscoveryTrigger(plugin, quest, config);
-            case LECTERN_BOOK_ON -> new LecternBookOnTrigger(plugin, quest, config);
-            case LECTERN_BOOK_IN_HAND -> new LecternBookInHandTrigger(plugin, quest, config);
-            case LECTERN_BOOK_REMOVED -> new LecternBookRemovedTrigger(plugin, quest, config);
-            // #1017. Both are Listeners with no @EventHandler by design: COMMAND is fired by
-            // /quest trigger, and WORLD_EVENT detection is centralised in WorldEventScheduler so
-            // cross-quest priority can be arbitrated in one place. Returning a real instance
-            // rather than null is what lets state_mapping reference them, quest validate judge
-            // them, and preflight/coords/fire enumerate them.
-            case COMMAND -> new GenericCommandTrigger(plugin, quest, config);
-            case WORLD_EVENT -> new GenericWorldEventTrigger(plugin, quest, config);
-            // #2214: RVNKCore NPC bridge. Guarded because an older RVNKCore jar lacks the event
-            // class, and registering a listener for it would throw NoClassDefFoundError.
-            case NPC_INTERACT -> npcApiPresent("NPC_INTERACT")
-                ? new GenericNpcInteractTrigger(plugin, quest, config) : null;
-            // CUSTOM stays unimplemented: it is specified as "plugin-defined behavior" with no
-            // handler contract, so there is nothing to construct. It remains a deliberate null.
-            case CUSTOM -> null;
-            // #2371: resettable dungeons (RVNKWorlds). Guarded like NPC components: an RVNKCore
-            // older than 1.5.112-alpha lacks the dungeon events.
-            case DUNGEON_ENTER -> dungeonApiPresent("DUNGEON_ENTER")
-                ? new org.fourz.RVNKQuests.dungeon.GenericDungeonTrigger(plugin, quest, config,
-                    org.fourz.RVNKQuests.dungeon.GenericDungeonTrigger.Mode.ENTER) : null;
-            case DUNGEON_LEAVE -> dungeonApiPresent("DUNGEON_LEAVE")
-                ? new org.fourz.RVNKQuests.dungeon.GenericDungeonTrigger(plugin, quest, config,
-                    org.fourz.RVNKQuests.dungeon.GenericDungeonTrigger.Mode.LEAVE) : null;
-            // #2703: WorldGuard region entry through RVNKCore's IRegionService (WorldGuard stays a
-            // soft dependency of RVNKCore; RVNKQuests never names it).
-            case REGION_ENTER -> regionApiPresent("REGION_ENTER")
-                ? new org.fourz.RVNKQuests.region.GenericRegionEnterComponent(plugin, quest, config,
-                    org.fourz.RVNKQuests.region.GenericRegionEnterComponent.Mode.TRIGGER) : null;
-        };
+        return buildFromSpec(QuestSchemaRegistry.trigger(type), type.name(), null, config);
     }
 
     private Listener createObjectiveComponent(String componentId, String objectiveTypeStr, Map<String, Object> config) {
@@ -321,46 +288,32 @@ public class QuestComponentFactory {
     }
 
     private Listener newObjectiveListener(String componentId, ObjectiveType type, Map<String, Object> config) {
-        return switch (type) {
-            case KILL -> new GenericKillObjective(plugin, quest, config);
-            case REACH -> new GenericReachObjective(plugin, quest, config);
-            case DISCOVER -> new GenericDiscoverObjective(plugin, quest, config);
-            case INTERACT -> new GenericInteractObjective(plugin, quest, config);
-            case ESCORT -> new GenericEscortObjective(plugin, quest, config);
-            case ENCOUNTER -> new GenericEncounterObjective(plugin, quest, config);
-            case COLLECT -> new GenericCollectObjective(plugin, quest, config);
-            // #2389: every block check must match at once (lever/switch puzzles).
-            case BLOCK_STATE -> new GenericBlockStateObjective(plugin, quest, config);
-            // #2214: the #1018 subset - one click on the keyed NPC advances the objective.
-            case TALK_TO -> npcApiPresent("TALK_TO")
-                ? new GenericTalkToObjective(plugin, quest, config) : null;
-            // #2390: hand a matching main-hand item to the keyed NPC; taken only on a committed advance.
-            case DELIVER -> npcApiPresent("DELIVER")
-                ? new org.fourz.RVNKQuests.objective.generic.GenericDeliverObjective(plugin, quest, config) : null;
-            // #1655: vanilla action counts. Before 1.1.92 these four fell to the default and built
-            // nothing, so a quest that named one loaded and never advanced.
-            case CRAFT -> new GenericActionObjective(plugin, quest, config, GenericActionObjective.Kind.CRAFT);
-            case MINE -> new GenericActionObjective(plugin, quest, config, GenericActionObjective.Kind.MINE);
-            case PLACE -> new GenericActionObjective(plugin, quest, config, GenericActionObjective.Kind.PLACE);
-            case USE_ITEM -> new GenericActionObjective(plugin, quest, config, GenericActionObjective.Kind.USE_ITEM);
-            case DUNGEON_CLEAR -> dungeonApiPresent("DUNGEON_CLEAR")
-                ? new org.fourz.RVNKQuests.dungeon.GenericDungeonClearObjective(plugin, quest, config) : null;
-            case REGION_ENTER -> regionApiPresent("REGION_ENTER")
-                ? new org.fourz.RVNKQuests.region.GenericRegionEnterComponent(plugin, quest, config,
-                    org.fourz.RVNKQuests.region.GenericRegionEnterComponent.Mode.OBJECTIVE) : null;
-            // #2704: RVNKWorlds sky-stack traversal, relayed by SkyStackBridge (soft dependency).
-            case SKYSTACK_ASCEND -> skyStackActive("SKYSTACK_ASCEND")
-                ? new org.fourz.RVNKQuests.skystack.GenericSkyStackObjective(plugin, quest, config,
-                    org.fourz.RVNKQuests.skystack.SkyStackTraverseEvent.Direction.ASCEND) : null;
-            case SKYSTACK_DESCEND -> skyStackActive("SKYSTACK_DESCEND")
-                ? new org.fourz.RVNKQuests.skystack.GenericSkyStackObjective(plugin, quest, config,
-                    org.fourz.RVNKQuests.skystack.SkyStackTraverseEvent.Direction.DESCEND) : null;
-            // #2702: a conversation, opened by the NPC coordinator and played with /quest say.
-            case NPC_DIALOGUE -> npcApiPresent("NPC_DIALOGUE")
-                ? new org.fourz.RVNKQuests.dialogue.GenericNpcDialogueObjective(plugin, quest, componentId, config)
-                : null;
-            default -> null;
+        return buildFromSpec(QuestSchemaRegistry.objective(type), type.name(), componentId, config);
+    }
+
+    /**
+     * The requirement guards stay here because they log with the quest id. Each guards a class that an
+     * older RVNKCore or a missing RVNKWorlds does not have; building the listener without the guard
+     * would throw NoClassDefFoundError.
+     */
+    private Listener buildFromSpec(ComponentSpec spec, String typeName, String componentId,
+                                   Map<String, Object> config) {
+        if (spec == null) {
+            logger.warning("Quest '" + quest.getId() + "': " + typeName
+                + " has no entry in QuestSchemaRegistry - component skipped");
+            return null;
+        }
+        if (!spec.isBuilt()) {
+            return null;
+        }
+        boolean present = switch (spec.requirement()) {
+            case NONE -> true;
+            case NPC -> npcApiPresent(typeName);
+            case DUNGEON -> dungeonApiPresent(typeName);
+            case REGION -> regionApiPresent(typeName);
+            case SKYSTACK -> skyStackActive(typeName);
         };
+        return present ? spec.build(plugin, quest, componentId, config) : null;
     }
 
     /**

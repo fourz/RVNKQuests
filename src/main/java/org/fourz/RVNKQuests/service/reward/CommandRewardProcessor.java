@@ -134,10 +134,7 @@ public class CommandRewardProcessor implements RewardProcessor {
             }
 
             // Check for dangerous commands (basic safety)
-            String cmd = reward.value().toLowerCase();
-            if (cmd.contains("op ") || cmd.startsWith("op") ||
-                cmd.contains("deop ") || cmd.startsWith("deop") ||
-                cmd.contains("stop") || cmd.contains("restart")) {
+            if (CommandRewardRules.isRefused(reward.value())) {
                 return RewardValidationResult.invalid(
                     reward,
                     "Potentially dangerous command",

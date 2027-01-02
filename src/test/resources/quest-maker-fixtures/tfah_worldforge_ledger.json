@@ -1,0 +1,108 @@
+{
+ "questId": "tfah_worldforge_ledger",
+ "name": "The Ledger Behind the Worlds",
+ "description": "Warden Tolla wrote your name into the city's first page. She has one more page, and it is not about this city at all.",
+ "repeatable": false,
+ "cooldownMinutes": 0,
+ "prerequisites": [
+  "tfah_worldforge_ruins",
+  "tfah_worldforge_aether",
+  "tfah_worldforge_cavern"
+ ],
+ "createdAt": "2026-10-18T21:50:55Z",
+ "metadata": {
+  "start_trigger": "Warden Tolla, at the beach crossroads",
+  "chapter": 6,
+  "waypoints": "auto",
+  "required_permission_message": "&e[Warden Tolla] &fThe ledger's for veterans, love. Come back once the realm's had a proper look at you.",
+  "chain": "tfah_worldforge",
+  "required_permission": "rvnkquests.access.fragile_worlds",
+  "required_worlds": [
+   "sotw_city"
+  ],
+  "components": {
+   "trig_ledger_open": {
+    "type": "STRUCTURE_INTERACT",
+    "block_type": "LECTERN",
+    "world": "sotw_city",
+    "x": -90,
+    "y": 67,
+    "z": 1,
+    "radius": 3,
+    "required_state": "NOT_STARTED",
+    "advance_state": "QUEST_ACTIVE",
+    "description": "Look at the ledger beside Warden Tolla",
+    "advance_message": "&e[Warden Tolla] &fOh, it's you. Hands off the ledger a minute. Read this first, I mean it, then bring it back to the stand and I'll find you a pen.",
+    "on_advance": [
+     {
+      "reward_id": "a_charter",
+      "type": "COMMAND",
+      "value": "lore item give \"The Fragile Worlds Charter\" %player%"
+     }
+    ]
+   },
+   "obj_ledger_sign": {
+    "type": "LECTERN_BOOK_IN_HAND",
+    "world": "sotw_city",
+    "lore_book_id": "The Fragile Worlds Charter",
+    "required_state": "QUEST_ACTIVE",
+    "advance_state": "COMPLETED",
+    "description": "Bring the charter back to Tolla's ledger"
+   }
+  },
+  "notify": {
+   "start_popup": false,
+   "complete_popup": false,
+   "broadcast": false,
+   "objective_reach": false,
+   "advance_rewards": false
+  },
+  "state_mapping": {
+   "NOT_STARTED": [
+    "trig_ledger_open"
+   ],
+   "QUEST_ACTIVE": [
+    "obj_ledger_sign"
+   ]
+  }
+ },
+ "objectives": [],
+ "rewards": [
+  {
+   "rewardId": "ledger_charter_back",
+   "type": "COMMAND",
+   "value": "lore item give \"The Fragile Worlds Charter\" %player%",
+   "amount": 1
+  },
+  {
+   "rewardId": "ledger_close",
+   "type": "COMMAND",
+   "value": "tellraw %player% {\"text\":\"You write your name under the last one. Tolla blots it, stamps your charter and hands it back. \\\"Next time the Forge does its count, the door will know you. Not before. Go on, then.\\\"\",\"color\":\"gray\",\"italic\":true}",
+   "amount": 1
+  },
+  {
+   "rewardId": "ledger_grant",
+   "type": "COMMAND",
+   "value": "rvnk entitlement grant {uuid} mc-dev quest:tfah_worldforge_ledger",
+   "amount": 1
+  },
+  {
+   "rewardId": "ledger_title_perm",
+   "type": "PERMISSION",
+   "value": "rvnkquests.title.fragile_tester",
+   "amount": 1
+  },
+  {
+   "rewardId": "ledger_title_popup",
+   "type": "COMMAND",
+   "value": "title %player% title {\"text\":\"Tester of the Fragile Worlds\",\"color\":\"aqua\",\"bold\":true}",
+   "amount": 1
+  },
+  {
+   "rewardId": "ledger_xp",
+   "type": "EXPERIENCE",
+   "value": "points",
+   "amount": 300
+  }
+ ]
+}
